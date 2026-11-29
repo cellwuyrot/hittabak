@@ -46,3 +46,16 @@ export async function sendStatusUpdateNotification(email:string, name:string, st
   const labels: Record<string,string> = { new:"Новая", processing:"В обработке", confirmed:"Подтверждена", shipped:"Отправлена", delivered:"Доставлена", cancelled:"Отменена" };
   return sendEmail({ to: email, subject: "Статус заявки обновлён — hittabak", html: `<div><p>Здравствуйте, ${escapeHtml(name)}!</p><p>Статус заявки <strong>#${escapeHtml(inquiryId.slice(0,8))}</strong>: ${escapeHtml(labels[status] || status)}</p></div>` });
 }
+
+export async function sendQuickOrderNotification(order: { name: string; email: string; phone: string; productName: string; quantity: number }) {
+  const email = validEmail(order.email)
+    ? `<a href="mailto:${escapeHtml(order.email)}">${escapeHtml(order.email)}</a>`
+    : escapeHtml(order.email);
+  const phone = validPhone(order.phone)
+    ? `<a href="tel:${escapeHtml(order.phone)}">${escapeHtml(order.phone)}</a>`
+    : escapeHtml(order.phone);
+  return sendAdminNotification(
+    "Новая заявка — быстрый заказ hittabak",
+    `<div><h2>Новая заявка «Купить в 1 клик»</h2><p>Имя: ${escapeHtml(order.name)}</p><p>Email: ${email}</p><p>Телефон: ${phone}</p><p>Товар: ${escapeHtml(order.productName)}</p><p>Количество: ${escapeHtml(order.quantity)}</p></div>`,
+  );
+}

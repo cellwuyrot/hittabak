@@ -1,6 +1,7 @@
 import { authorizeAdmin, adminDenied } from "@/lib/adminAuthorization";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/slugify";
+import { sanitizeRichText } from "@/lib/sanitizeRichText";
 
 
 export async function GET(request: Request) {
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     slug = `${slug}-${counter}`;
   }
   const news = await prisma.news.create({
-    data: { title, slug, excerpt: excerpt || "", content: content || "", image: image || "", type: type || "article", published: published ?? false },
+    data: { title, slug, excerpt: excerpt || "", content: sanitizeRichText(typeof content === "string" ? content : ""), image: image || "", type: type || "article", published: published ?? false },
   });
   return Response.json(news);
 }
@@ -39,7 +40,7 @@ export async function PUT(request: Request) {
 
   const news = await prisma.news.update({
     where: { id },
-    data: { title, excerpt, content, image, published, type },
+    data: { title, excerpt, content: sanitizeRichText(typeof content === "string" ? content : ""), image, published, type },
   });
   return Response.json(news);
 }

@@ -8,7 +8,7 @@ const hash=(v:string)=>createHash("sha256").update(v).digest("hex");
 export async function POST(request: Request) {
   let body:Record<string,unknown>; try{body=await request.json();}catch{return Response.json({error:"Некорректный запрос"},{status:400});}
   if(typeof body.username!=="string"||typeof body.password!=="string") return Response.json({error:"Введите логин и пароль"},{status:400});
-  const ip=clientIp(request); if(!takeRateLimit(`admin-login-ip:${ip}`,10,15*60_000)||!takeRateLimit(`admin-login-pair:${ip}:${hash(body.username)}`,5,15*60_000)) return Response.json({error:"Слишком много попыток"},{status:429});
+  const ip=clientIp(request); if(!await takeRateLimit(`admin-login-ip:${ip}`,10,15*60_000)||!await takeRateLimit(`admin-login-pair:${ip}:${hash(body.username)}`,5,15*60_000)) return Response.json({error:"Слишком много попыток"},{status:429});
   const admin=await prisma.admin.findUnique({where:{username:body.username}}); if(!admin||!["admin","editor"].includes(admin.role)||!(await bcrypt.compare(body.password,admin.password))) return Response.json({error:"Неверный логин или пароль"},{status:401});
   const role=admin.role as "admin"|"editor"; return Response.json({token:signToken({id:admin.id,username:admin.username,role}),username:admin.username,role});
 }

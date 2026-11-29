@@ -16,6 +16,7 @@ export default function QuickOrderButton({ productId, productName }: QuickOrderB
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState("");
 
   const validate = (): boolean => {
     const errs: Record<string, string> = {};
@@ -34,18 +35,24 @@ export default function QuickOrderButton({ productId, productName }: QuickOrderB
   const submit = async () => {
     if (!validate()) return;
     setLoading(true);
+    setSubmitError("");
     try {
       const res = await fetch("/api/quick-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), productId, productName }),
       });
-      if (res.ok) {
-        setDone(true);
-        showToast("Заявка отправлена! Мы свяжемся с вами.");
-        setTimeout(() => { setOpen(false); setDone(false); setName(""); setEmail(""); setPhone("+7"); setErrors({}); }, 3000);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSubmitError(typeof data.error === "string" ? data.error : "Не удалось отправить заявку. Попробуйте ещё раз.");
+        return;
       }
-    } catch {} finally {
+      setDone(true);
+      showToast("Заявка отправлена! Мы свяжемся с вами.");
+      setTimeout(() => { setOpen(false); setDone(false); setName(""); setEmail(""); setPhone("+7"); setErrors({}); setSubmitError(""); }, 3000);
+    } catch {
+      setSubmitError("Не удалось связаться с сервером. Проверьте подключение и повторите попытку.");
+    } finally {
       setLoading(false);
     }
   };
@@ -79,6 +86,7 @@ export default function QuickOrderButton({ productId, productName }: QuickOrderB
               </div>
             ) : (
               <>
+                {submitError && <p role="alert" className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{submitError}</p>}
                 <div className="mb-3">
                   <input
                     type="text"

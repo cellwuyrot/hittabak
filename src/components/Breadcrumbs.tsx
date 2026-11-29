@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { serializeJsonLd } from "@/lib/serializeJsonLd";
 interface BreadcrumbItem {
   label: string;
   href?: string;
@@ -21,7 +22,7 @@ export default function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <nav className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-text-gray mb-4 sm:mb-6 flex-wrap">
         {allItems.map((item, i) => (
           <span key={i} className="flex items-center gap-2">

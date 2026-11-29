@@ -1,7 +1,7 @@
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import type { Metadata } from "next";
-import { publicBusinessConfig } from "@/lib/publicConfig";
+import { getSellerProfile } from "@/lib/sellerProfile";
 
 export const metadata: Metadata = {
   title: "Политика обработки персональных данных — hittabak",
@@ -9,9 +9,15 @@ export const metadata: Metadata = {
   alternates: { canonical: "https://hittabak.ru/privacy" },
 };
 
-export default function PrivacyPage() {
-  const { legalEntityName } = publicBusinessConfig();
-  if (!legalEntityName) return <><Header /><main className="p-8"><p>Сведения об операторе персональных данных временно недоступны. Владелец сайта уведомлён о необходимости настройки.</p></main><Footer /></>;
+export const dynamic = "force-dynamic";
+
+export default async function PrivacyPage() {
+  const seller = await getSellerProfile();
+  const legalEntityName = seller.operatorName;
+  const supportEmail = seller.sellerSupportEmail || seller.sellerEmail;
+  const supportPhone = seller.sellerSupportPhone || seller.sellerPhone;
+  const phoneHref = supportPhone.replace(/[^+\d]/g, "");
+  if (!legalEntityName) return <><Header /><main className="p-8"><p>Сведения об операторе персональных данных не заполнены. Владелец сайта может добавить их в админ-панели в разделе «Данные продавца».</p></main><Footer /></>;
   return (
     <>
       <Header />
@@ -94,7 +100,7 @@ export default function PrivacyPage() {
               <ul className="list-disc ml-5 space-y-1 mt-2">
                 <li>Получать информацию, касающуюся обработки его данных;</li>
                 <li>Требовать уточнения, блокирования или уничтожения данных в случае их неполноты или неточности;</li>
-                <li>Отозвать согласие на обработку персональных данных, направив электронное письмо на официальный адрес Оператора: <a href="mailto:support@hittabak.ru" className="text-primary hover:underline">support@hittabak.ru</a>.</li>
+                <li>Отозвать согласие на обработку персональных данных, направив обращение по контактам, указанным в разделе «Контактная информация».</li>
               </ul>
             </section>
 
@@ -107,8 +113,9 @@ export default function PrivacyPage() {
             <section>
               <h2 className="text-base font-bold text-text-dark mb-2">Контактная информация</h2>
               <p>По вопросам обработки персональных данных обращайтесь:</p>
-              <p className="mt-2">Телефон: <a href="tel:+79362568950" className="text-primary hover:underline">+7 (936) 256-89-50</a></p>
-              <p>Email: <a href="mailto:support@hittabak.ru" className="text-primary hover:underline">support@hittabak.ru</a></p>
+              {supportPhone && <p className="mt-2">Телефон: <a href={`tel:${phoneHref}`} className="text-primary hover:underline">{supportPhone}</a></p>}
+              {supportEmail && <p>Email: <a href={`mailto:${supportEmail}`} className="text-primary hover:underline">{supportEmail}</a></p>}
+              {seller.sellerLegalAddress && <p className="mt-2">Адрес: {seller.sellerLegalAddress}</p>}
             </section>
           </div>
         </div>

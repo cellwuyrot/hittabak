@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     return Response.json({token:signToken({id:user.id,email:user.email,role:"user",sessionVersion:user.sessionVersion}),user:{id:user.id,email:user.email}});
   }
   if(action==="login"){
-    const ip=clientIp(request); if(!takeRateLimit(`user-login-ip:${ip}`,10,15*60_000)||!takeRateLimit(`user-login-pair:${ip}:${hash(email)}`,5,15*60_000)) return Response.json({error:"Слишком много попыток"},{status:429});
+    const ip=clientIp(request); if(!await takeRateLimit(`user-login-ip:${ip}`,10,15*60_000)||!await takeRateLimit(`user-login-pair:${ip}:${hash(email)}`,5,15*60_000)) return Response.json({error:"Слишком много попыток"},{status:429});
     const user=await prisma.user.findUnique({where:{email}}); if(!user||!(await bcrypt.compare(password,user.password))) return Response.json({error:"Неверный email или пароль"},{status:401});
     return Response.json({token:signToken({id:user.id,email:user.email,role:"user",sessionVersion:user.sessionVersion}),user:{id:user.id,email:user.email,name:user.name}});
   }

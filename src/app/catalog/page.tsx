@@ -8,6 +8,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
 import Breadcrumbs from "@/components/Breadcrumbs";
+import { buildCategoryTreeWithCounts, type CategoryTreeNode, type CategoryTreeRow } from "@/lib/categoryTree";
 
 
 export const revalidate = 60;
@@ -68,30 +69,32 @@ async function CatalogContent({ searchParams }: { searchParams: Record<string, s
   const page = Math.max(1, parseInt(searchParams.page || "1", 10) || 1);
   const skip = (page - 1) * PER_PAGE;
 
-  const [totalCount, rawProducts, allProducts, categories] = await Promise.all([
+  const [totalCount, rawProducts, allProducts, categoryRows, categoryProductCounts] = await Promise.all([
     prisma.product.count({ where }),
     prisma.product.findMany({ where, orderBy, include: { category: true }, take: PER_PAGE, skip }),
     prisma.product.findMany({ select: { brand: true, productType: true, color: true, price: true } }),
     prisma.category.findMany({
-      where: { parentId: null },
-      orderBy: { order: "asc" },
-      include: {
-        _count: { select: { products: true } },
-        children: { orderBy: { order: "asc" }, include: { _count: { select: { products: true } } } },
-      },
+      select: { id: true, name: true, slug: true, icon: true, order: true, parentId: true },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
     }),
+    prisma.product.groupBy({ by: ["categoryId"], _count: { _all: true } }),
   ]);
 
   const products = sort === "name"
     ? [...rawProducts].sort((a, b) => a.name.localeCompare(b.name, "ru"))
     : rawProducts;
+  const directCategoryCounts = new Map(categoryProductCounts.map((item) => [item.categoryId, item._count._all]));
+  const categories = buildCategoryTreeWithCounts(
+    categoryRows as CategoryTreeRow[],
+    directCategoryCounts,
+  );
 
   const allBrands = [...new Set(allProducts.map((p) => p.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
   const allTypes = [...new Set(allProducts.map((p) => p.productType).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
   const allColors = [...new Set(allProducts.map((p) => p.color).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
   const prices = allProducts.map((p) => p.price);
-  const minPrice = Math.min(...prices, 0);
-  const maxPrice = Math.max(...prices, 10000);
+  const minPrice = prices.length ? Math.min(...prices) : 0;
+  const maxPrice = prices.length ? Math.max(...prices) : 10000;
 
   const totalPages = Math.ceil(totalCount / PER_PAGE);
 
@@ -108,34 +111,7 @@ async function CatalogContent({ searchParams }: { searchParams: Record<string, s
 
         <div className="mt-4 bg-bg-white rounded-xl border border-border p-5">
           <h3 className="font-bold text-text-dark mb-3">Категории</h3>
-          <ul className="space-y-1">
-            {categories.map((cat) => (
-              <li key={cat.id}>
-                <Link
-                  href={`/catalog/${cat.slug}`}
-                  className="text-sm font-medium text-text-dark hover:text-primary transition-colors flex justify-between py-1"
-                >
-                  <span>{cat.name}</span>
-                  <span className="text-text-light">({cat._count.products})</span>
-                </Link>
-                {cat.children && cat.children.length > 0 && (
-                  <ul className="ml-4 mt-1 mb-2 space-y-1 border-l-2 border-border pl-3">
-                    {cat.children.map((sub: { id: string; slug: string; name: string; _count: { products: number } }) => (
-                      <li key={sub.id}>
-                        <Link
-                          href={`/catalog/${cat.slug}/${sub.slug}`}
-                          className="text-xs text-text-gray hover:text-primary transition-colors flex justify-between py-0.5"
-                        >
-                          <span>{sub.name}</span>
-                          <span className="text-text-light">({sub._count.products})</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ul>
+          <CategoryNavigation categories={categories} />
         </div>
       </div>
 
@@ -192,6 +168,38 @@ async function CatalogContent({ searchParams }: { searchParams: Record<string, s
         <Pagination currentPage={page} totalItems={totalCount} baseParams={searchParams} />
       </div>
     </div>
+  );
+}
+
+function CategoryNavigation({
+  categories,
+  parentSlugs = [],
+  depth = 0,
+}: {
+  categories: CategoryTreeNode<CategoryTreeRow>[];
+  parentSlugs?: string[];
+  depth?: number;
+}) {
+  return (
+    <ul className={`${depth > 0 ? "ml-3 mt-1 border-l border-border pl-3" : ""} space-y-1`}>
+      {categories.map((category) => {
+        const path = [...parentSlugs, category.slug];
+        return (
+          <li key={category.id}>
+            <Link
+              href={`/catalog/${path.join("/")}`}
+              className={`flex justify-between gap-2 py-1 transition-colors hover:text-primary ${depth === 0 ? "text-sm font-medium text-text-dark" : "text-xs text-text-gray"}`}
+            >
+              <span>{category.name}</span>
+              <span className="shrink-0 text-text-light">({category.productCount})</span>
+            </Link>
+            {category.children.length > 0 && (
+              <CategoryNavigation categories={category.children} parentSlugs={path} depth={depth + 1} />
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

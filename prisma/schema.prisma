@@ -20,6 +20,30 @@ model SiteSettings {
   disableCheckoutEmailVerification  Boolean @default(false)
 }
 
+model SellerProfile {
+  id                  String @id @default("default")
+  sellerName          String @default("")
+  operatorName        String @default("")
+  sellerInn           String @default("")
+  sellerOgrn          String @default("")
+  sellerKpp           String @default("")
+  sellerLegalAddress  String @default("")
+  sellerPostalAddress String @default("")
+  sellerEmail         String @default("")
+  sellerPhone         String @default("")
+  sellerSupportEmail  String @default("")
+  sellerSupportPhone  String @default("")
+  sellerWorkingHours  String @default("")
+}
+
+model RateLimitBucket {
+  id      String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
 model Category {
   id              String        @id @default(uuid())
   name            String

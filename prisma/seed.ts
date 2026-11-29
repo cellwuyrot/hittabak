@@ -6,7 +6,13 @@ import { fileURLToPath } from "url";
 import { readFileSync } from "fs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dbPath = path.join(__dirname, "..", "dev.db");
+const configuredDbUrl = process.env.DATABASE_URL;
+const configuredDbPath = configuredDbUrl?.startsWith("file:")
+  ? decodeURIComponent(configuredDbUrl.slice("file:".length).split("?")[0])
+  : path.join(__dirname, "..", "dev.db");
+const dbPath = path.isAbsolute(configuredDbPath)
+  ? configuredDbPath
+  : path.resolve(process.cwd(), configuredDbPath);
 const adapter = new PrismaBetterSqlite3({ url: `file:${dbPath}` });
 const prisma = new PrismaClient({ adapter });
 
@@ -44,11 +50,16 @@ async function main() {
   // Admin — create default only if no admins exist (first install)
   const existingAdmins = await prisma.admin.count();
   if (existingAdmins === 0) {
-    const hashedPassword = await bcrypt.hash("admin123", 10);
+    const initialUsername = process.env.INITIAL_ADMIN_USERNAME?.trim();
+    const initialPassword = process.env.INITIAL_ADMIN_PASSWORD;
+    if (!initialUsername || !initialPassword || initialPassword.length < 14) {
+      throw new Error("Set INITIAL_ADMIN_USERNAME and INITIAL_ADMIN_PASSWORD (at least 14 characters) before seeding the first admin account.");
+    }
+    const hashedPassword = await bcrypt.hash(initialPassword, 12);
     await prisma.admin.create({
-      data: { username: "admin", password: hashedPassword },
+      data: { username: initialUsername, password: hashedPassword },
     });
-    console.log("Default admin created (login: admin). Change password after first login!");
+    console.log("Initial admin account created from environment variables.");
   } else {
     console.log(`Skipping admin seed — ${existingAdmins} admin(s) already exist.`);
   }

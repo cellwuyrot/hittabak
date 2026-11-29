@@ -5,9 +5,11 @@ import { fileURLToPath } from "url";
 
 function resolveDbPath(): string {
   const envUrl = process.env.DATABASE_URL;
-  if (envUrl) {
-    const filePath = envUrl.replace(/^file:/, "");
-    if (path.isAbsolute(filePath)) return filePath;
+  if (envUrl?.startsWith("file:")) {
+    const configuredPath = decodeURIComponent(envUrl.slice("file:".length).split("?")[0]);
+    return path.isAbsolute(configuredPath)
+      ? configuredPath
+      : path.resolve(process.cwd(), configuredPath);
   }
   const currentDir = path.dirname(fileURLToPath(import.meta.url));
   return path.resolve(currentDir, "..", "..", "dev.db");

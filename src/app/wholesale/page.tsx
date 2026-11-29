@@ -1,3 +1,4 @@
+import { sanitizeRichText } from "@/lib/sanitizeRichText";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Link from "next/link";
@@ -35,7 +36,7 @@ export default async function WholesalePage() {
 
           {wholesalePage?.content ? (
             <div className="bg-bg-white rounded-xl border border-border p-6 md:p-8 mb-8">
-              <div className="text-text-gray leading-relaxed space-y-4 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: wholesalePage.content }} />
+              <div className="text-text-gray leading-relaxed space-y-4 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeRichText(wholesalePage.content) }} />
             </div>
           ) : (
             <>

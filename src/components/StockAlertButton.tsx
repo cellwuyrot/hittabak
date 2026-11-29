@@ -12,6 +12,7 @@ export default function StockAlertButton({ productId }: StockAlertButtonProps) {
 
   useEffect(() => {
     const alerts: string[] = JSON.parse(localStorage.getItem("stockAlerts") || "[]");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Read browser-only subscription state after hydration.
     if (alerts.includes(productId)) setSubscribed(true);
   }, [productId]);
 

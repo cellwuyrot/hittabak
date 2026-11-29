@@ -1,5 +1,6 @@
 import { authorizeAdmin, adminDenied } from "@/lib/adminAuthorization";
 import { prisma } from "@/lib/prisma";
+import { sanitizeRichText } from "@/lib/sanitizeRichText";
 
 
 export async function GET(request: Request) {
@@ -19,8 +20,8 @@ export async function PUT(request: Request) {
 
   const page = await prisma.sitePage.upsert({
     where: { slug },
-    create: { slug, title: title || "", content: content || "" },
-    update: { title: title || "", content: content || "" },
+    create: { slug, title: title || "", content: sanitizeRichText(typeof content === "string" ? content : "") },
+    update: { title: title || "", content: sanitizeRichText(typeof content === "string" ? content : "") },
   });
   return Response.json(page);
 }

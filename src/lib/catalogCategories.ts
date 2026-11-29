@@ -40,7 +40,10 @@ export function buildChildrenMap(categories: CategoryNode[]) {
 export function getDescendantIds(rootId: string, categories: CategoryNode[]) {
   const children = buildChildrenMap(categories);
   const ids: string[] = [];
+  const seen = new Set<string>();
   const visit = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
     ids.push(id);
     for (const child of children.get(id) || []) visit(child.id);
   };
@@ -81,10 +84,16 @@ export async function loadAllCategories(): Promise<CategoryNode[]> {
 
 export function classificationFromPath(path: CategoryNode[]) {
   const root = path[0];
+  const isCanonicalDeviceTree = Boolean(root && isDeviceRoot(root.name));
+  const isCanonicalStickTree = Boolean(root && isStickRoot(root.name));
+  const isCanonicalTree = isCanonicalDeviceTree || isCanonicalStickTree;
   return {
-    productType: root ? (isDeviceRoot(root.name) ? "device" : isStickRoot(root.name) ? "stick" : "") : "",
-    brand: path[1]?.name || "",
-    model: path[2]?.name || "",
-    color: path[3]?.name || "",
+    productType: isCanonicalDeviceTree ? "device" : isCanonicalStickTree ? "stick" : "",
+    // Only category roots that explicitly represent a device/stick catalog
+    // have a predictable brand → model → color hierarchy. Other trees (e.g.
+    // standalone brand roots) must not be copied into Product.brand.
+    brand: isCanonicalTree ? path[1]?.name || "" : "",
+    model: isCanonicalTree ? path[2]?.name || "" : "",
+    color: isCanonicalTree ? path[3]?.name || "" : "",
   };
 }

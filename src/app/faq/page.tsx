@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
 import FaqAccordion from "@/components/FaqAccordion";
 
+import { serializeJsonLd } from "@/lib/serializeJsonLd";
 export const metadata: Metadata = {
   title: "FAQ — hittabak",
   description: "Часто задаваемые вопросы о продукции hittabak. Ответы на популярные вопросы об устройствах и стиках.",
@@ -40,7 +41,7 @@ export default async function FaqPage() {
   return (
     <>
       <Header />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqLd) }} />
       <main className="flex-1 pb-16 lg:pb-0">
         <div className="max-w-3xl mx-auto px-4 py-8">
           <h1 className="font-heading text-3xl sm:text-4xl font-extrabold text-text-dark mb-8">Частые вопросы</h1>

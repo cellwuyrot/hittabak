@@ -30,16 +30,15 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env
-.env*.local
+# env files; keep only the documented, secret-free template
+.env*
+!.env.example
 
 # vercel
 .vercel
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts
 
 /src/generated/prisma
 
@@ -50,3 +49,14 @@ next-env.d.ts
 # uploads
 /public/uploads/*
 !/public/uploads/.gitkeep
+# Isolated security-test databases
+/tests/.security-test-*.db
+/tests/.security-test-*.db-journal
+/tests/.security-test-*.db-shm
+/tests/.security-test-*.db-wal
+
+# Isolated CI production-build databases
+/tests/.ci-build-*.db
+/tests/.ci-build-*.db-journal
+/tests/.ci-build-*.db-shm
+/tests/.ci-build-*.db-wal
