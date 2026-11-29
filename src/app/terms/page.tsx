@@ -1,7 +1,7 @@
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import type { Metadata } from "next";
-import { publicBusinessConfig } from "@/lib/publicConfig";
+import { getSellerProfile } from "@/lib/sellerProfile";
 
 export const metadata: Metadata = {
   title: "Пользовательское соглашение — hittabak",
@@ -16,9 +16,12 @@ export const metadata: Metadata = {
   },
 };
 
-export default function TermsPage() {
-  const { legalEntityName } = publicBusinessConfig();
-  if (!legalEntityName) return <><Header /><main className="p-8"><p>Сведения о продавце временно недоступны. Владелец сайта уведомлён о необходимости настройки.</p></main><Footer /></>;
+export const dynamic = "force-dynamic";
+
+export default async function TermsPage() {
+  const seller = await getSellerProfile();
+  const legalEntityName = seller.sellerName;
+  if (!legalEntityName) return <><Header /><main className="p-8"><p>Сведения о продавце не заполнены. Владелец сайта может добавить их в админ-панели в разделе «Данные продавца».</p></main><Footer /></>;
   return (
     <>
       <Header />
@@ -35,6 +38,21 @@ export default function TermsPage() {
               <p className="text-sm leading-relaxed mt-2">
                 Продавец оставляет за собой право в любое время изменять условия настоящего Соглашения в одностороннем порядке. Изменения вступают в силу с момента публикации на Сайте.
               </p>
+            </section>
+
+            <section>
+              <h2 className="text-lg font-bold text-text-dark">Сведения о продавце</h2>
+              <div className="text-sm leading-relaxed space-y-1">
+                <p>{legalEntityName}</p>
+                {seller.sellerInn && <p>ИНН: {seller.sellerInn}</p>}
+                {seller.sellerOgrn && <p>ОГРН/ОГРНИП: {seller.sellerOgrn}</p>}
+                {seller.sellerKpp && <p>КПП: {seller.sellerKpp}</p>}
+                {seller.sellerLegalAddress && <p>Юридический адрес: {seller.sellerLegalAddress}</p>}
+                {seller.sellerPostalAddress && <p>Почтовый адрес: {seller.sellerPostalAddress}</p>}
+                {seller.sellerEmail && <p>Email: <a className="text-primary hover:underline" href={`mailto:${seller.sellerEmail}`}>{seller.sellerEmail}</a></p>}
+                {seller.sellerPhone && <p>Телефон: <a className="text-primary hover:underline" href={`tel:${seller.sellerPhone.replace(/[^+\d]/g, "")}`}>{seller.sellerPhone}</a></p>}
+                {seller.sellerWorkingHours && <p>Часы работы: {seller.sellerWorkingHours}</p>}
+              </div>
             </section>
 
             <section>

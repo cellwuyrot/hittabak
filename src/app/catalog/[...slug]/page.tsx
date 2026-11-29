@@ -1,3 +1,4 @@
+import { sanitizeRichText } from "@/lib/sanitizeRichText";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
@@ -11,6 +12,7 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import { getCategoryHref, getDescendantIds, loadAllCategories } from "@/lib/catalogCategories";
 
 
+import { serializeJsonLd } from "@/lib/serializeJsonLd";
 export const revalidate = 60;
 
 async function resolveCategory(slugSegments: string[]) {
@@ -125,8 +127,8 @@ async function CategoryContent({
   const allTypes = [...new Set(catProducts.map((p) => p.productType).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
   const allColors = [...new Set(catProducts.map((p) => p.color).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
   const prices = catProducts.map((p) => p.price);
-  const minPrice = Math.min(...prices, 0);
-  const maxPrice = Math.max(...prices, 10000);
+  const minPrice = prices.length ? Math.min(...prices) : 0;
+  const maxPrice = prices.length ? Math.max(...prices) : 10000;
 
   const collectionLd = {
     "@context": "https://schema.org",
@@ -166,13 +168,13 @@ async function CategoryContent({
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionLd) }} />
       <Breadcrumbs items={breadcrumbItems} />
 
       <h1 className="text-2xl font-bold text-text-dark mb-6">{category.name}</h1>
 
       {fullCategory.seoText && (
-        <div className="text-text-gray text-sm leading-relaxed mb-6 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: fullCategory.seoText }} />
+        <div className="text-text-gray text-sm leading-relaxed mb-6 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeRichText(fullCategory.seoText) }} />
       )}
 
       {children.length > 0 && (

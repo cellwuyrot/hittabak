@@ -3,6 +3,20 @@
 import { useState, useEffect, useCallback, startTransition } from "react";
 import Link from "next/link";
 
+type TabType =
+  | "analytics"
+  | "categories"
+  | "products"
+  | "reviews"
+  | "news"
+  | "inquiries"
+  | "callbacks"
+  | "clients"
+  | "constructor"
+  | "admins"
+  | "seller"
+  | "settings";
+
 interface Category {
   id: string;
   name: string;
@@ -14,6 +28,7 @@ interface Category {
   metaDescription?: string;
   seoText?: string;
   _count?: { products: number; children?: number };
+  productCount?: number;
 }
 
 
@@ -64,37 +79,6 @@ interface NewsItem {
   createdAt: string;
 }
 
-interface OrderItem {
-  id: string;
-  quantity: number;
-  price: number;
-  product: { name: string };
-}
-
-interface Order {
-  id: string;
-  status: string;
-  total: number;
-  name: string;
-  phone: string;
-  address: string;
-  comment: string;
-  adminNote: string;
-  createdAt: string;
-  user: { email: string; name: string };
-  items: OrderItem[];
-}
-
-const statusLabels: Record<string, string> = {
-  new: "Новый",
-  processing: "В обработке",
-  shipped: "Отправлен",
-  delivered: "Доставлен",
-  cancelled: "Отменён",
-};
-
-type TabType = "analytics" | "categories" | "products" | "reviews" | "news" | "orders" | "inquiries" | "callbacks" | "clients" | "constructor" | "admins" | "settings";
-
 interface HomeBlock {
   id: string;
   blockType: string;
@@ -136,170 +120,26 @@ interface SiteSettings {
   disableCheckoutEmailVerification: boolean;
 }
 
-interface MsgItem { id: string; senderId: string; senderRole: string; text: string; createdAt: string; }
-
-function OrdersPanel({ orders, statusLabels, updateOrderStatus, updateOrderNote, deleteOrder, token }: {
-  orders: Order[]; statusLabels: Record<string, string>;
-  updateOrderStatus: (id: string, status: string) => void;
-  updateOrderNote: (id: string, adminNote: string) => Promise<boolean>;
-  deleteOrder: (id: string) => void; token: string;
-}) {
-  const [openChat, setOpenChat] = useState<string | null>(null);
-  const [messages, setMessages] = useState<MsgItem[]>([]);
-  const [msgText, setMsgText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
-  const [savingNote, setSavingNote] = useState<string | null>(null);
-  const [noteMessage, setNoteMessage] = useState<Record<string, string>>({});
-
-  const saveNote = async (order: Order) => {
-    const value = noteDrafts[order.id] ?? order.adminNote ?? "";
-    setSavingNote(order.id);
-    setNoteMessage((current) => ({ ...current, [order.id]: "" }));
-    const saved = await updateOrderNote(order.id, value);
-    setSavingNote(null);
-    setNoteMessage((current) => ({
-      ...current,
-      [order.id]: saved ? "Сохранено" : "Не удалось сохранить",
-    }));
-    if (saved) setNoteDrafts((current) => {
-      const next = { ...current };
-      delete next[order.id];
-      return next;
-    });
-  };
-
-  const loadMessages = async (orderId: string) => {
-    const res = await fetch(`/api/admin/messages?orderId=${orderId}`, { headers: { Authorization: `Bearer ${token}` } });
-    if (res.ok) setMessages(await res.json());
-  };
-
-  const toggleChat = (orderId: string) => {
-    if (openChat === orderId) { setOpenChat(null); return; }
-    setOpenChat(orderId);
-    setMsgText("");
-    loadMessages(orderId);
-  };
-
-  const sendMessage = async () => {
-    if (!msgText.trim() || !openChat) return;
-    setSending(true);
-    await fetch("/api/admin/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId: openChat, text: msgText.trim() }),
-    });
-    setMsgText("");
-    setSending(false);
-    loadMessages(openChat);
-  };
-
-  return (
-    <div className="bg-bg-white rounded-xl border border-border p-5">
-      <h2 className="font-bold text-text-dark mb-4">Заказы ({orders.length})</h2>
-      {orders.length === 0 ? <p className="text-text-gray text-sm">Заказов пока нет</p> : (
-        <div className="space-y-4">
-          {orders.map((order) => (
-            <div key={order.id} className="p-4 bg-bg-light rounded-lg">
-              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                <div>
-                  <span className="font-medium text-text-dark">#{order.id.slice(0, 8)}</span>
-                  <span className="text-sm text-text-gray ml-2">{new Date(order.createdAt).toLocaleString("ru-RU")}</span>
-                  <span className="text-sm text-text-gray ml-2">— {order.user.name} ({order.user.email})</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => toggleChat(order.id)} className={`text-sm px-3 py-1 rounded-lg border ${openChat === order.id ? "bg-primary text-white border-primary" : "border-border text-text-gray hover:text-primary"}`}>
-                    💬 Сообщения
-                  </button>
-                  <select value={order.status} onChange={(e) => updateOrderStatus(order.id, e.target.value)}
-                    className="border border-border rounded-lg px-3 py-1 text-sm focus:outline-none focus:border-primary">
-                    {Object.entries(statusLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                  </select>
-                  {(order.status === "cancelled" || order.status === "delivered") && (
-                    <button onClick={() => deleteOrder(order.id)} className="text-sm px-3 py-1 rounded-lg border border-danger text-danger hover:bg-danger hover:text-white transition-colors">
-                      🗑 Удалить
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="text-sm space-y-1">
-                {order.items.map((item) => (
-                  <div key={item.id} className="flex justify-between text-text-gray">
-                    <span>{item.product.name} x {item.quantity}</span>
-                    <span>{(item.price * item.quantity).toLocaleString("ru-RU")} ₽</span>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-2 pt-2 border-t border-border/50 flex justify-between text-sm">
-                <span className="text-text-gray">Адрес: {order.address} | Тел: {order.phone}</span>
-                <span className="font-bold text-primary">{order.total.toLocaleString("ru-RU")} ₽</span>
-              </div>
-              {order.comment && <p className="text-xs text-text-gray mt-1">Комментарий: {order.comment}</p>}
-              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label htmlFor={`admin-note-${order.id}`} className="text-xs font-semibold text-amber-900">
-                    📝 Заметка администратора
-                  </label>
-                  <span className="text-xs text-amber-700">
-                    {noteMessage[order.id] || "Покупателю не видна"}
-                  </span>
-                </div>
-                <div className="flex items-end gap-2">
-                  <textarea
-                    id={`admin-note-${order.id}`}
-                    value={noteDrafts[order.id] ?? order.adminNote ?? ""}
-                    onChange={(event) => {
-                      setNoteDrafts((current) => ({ ...current, [order.id]: event.target.value }));
-                      setNoteMessage((current) => ({ ...current, [order.id]: "" }));
-                    }}
-                    onKeyDown={(event) => {
-                      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") saveNote(order);
-                    }}
-                    maxLength={5000}
-                    rows={2}
-                    placeholder="Например: клиент просил позвонить после 18:00"
-                    className="min-h-16 flex-1 resize-y rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-text-dark focus:border-amber-500 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => saveNote(order)}
-                    disabled={savingNote === order.id || (noteDrafts[order.id] ?? order.adminNote ?? "") === (order.adminNote ?? "")}
-                    className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {savingNote === order.id ? "..." : "Сохранить"}
-                  </button>
-                </div>
-              </div>
-
-              {openChat === order.id && (
-                <div className="mt-3 pt-3 border-t border-border">
-                  <div className="max-h-48 overflow-y-auto space-y-2 mb-3">
-                    {messages.length === 0 && <p className="text-xs text-text-gray italic">Нет сообщений</p>}
-                    {messages.map((msg) => (
-                      <div key={msg.id} className={`text-sm p-2 rounded-lg max-w-[80%] ${msg.senderRole === "admin" ? "bg-primary/10 text-primary ml-auto" : "bg-bg-white border border-border"}`}>
-                        <p className="text-xs text-text-gray mb-0.5">{msg.senderRole === "admin" ? "Вы" : "Клиент"} — {new Date(msg.createdAt).toLocaleString("ru-RU")}</p>
-                        <p>{msg.text}</p>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex gap-2">
-                    <input type="text" value={msgText} onChange={(e) => setMsgText(e.target.value)} placeholder="Написать клиенту..."
-                      onKeyDown={(e) => { if (e.key === "Enter") sendMessage(); }}
-                      className="flex-1 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
-                    <button onClick={sendMessage} disabled={sending || !msgText.trim()}
-                      className="bg-primary text-white px-4 py-2 rounded-lg text-sm hover:bg-primary-dark disabled:opacity-50">
-                      {sending ? "..." : "Отправить"}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+interface SellerProfile {
+  sellerName: string;
+  operatorName: string;
+  sellerInn: string;
+  sellerOgrn: string;
+  sellerKpp: string;
+  sellerLegalAddress: string;
+  sellerPostalAddress: string;
+  sellerEmail: string;
+  sellerPhone: string;
+  sellerSupportEmail: string;
+  sellerSupportPhone: string;
+  sellerWorkingHours: string;
 }
+
+const EMPTY_SELLER_PROFILE: SellerProfile = {
+  sellerName: "", operatorName: "", sellerInn: "", sellerOgrn: "", sellerKpp: "",
+  sellerLegalAddress: "", sellerPostalAddress: "", sellerEmail: "", sellerPhone: "",
+  sellerSupportEmail: "", sellerSupportPhone: "", sellerWorkingHours: "",
+};
 
 export default function AdminPage() {
   const [token, setToken] = useState("");
@@ -312,7 +152,6 @@ export default function AdminPage() {
   const [products, setProducts] = useState<Product[]>([]);
 
   const [news, setNews] = useState<NewsItem[]>([]);
-  const [orders, setOrders] = useState<Order[]>([]);
 
   const [catName, setCatName] = useState("");
   const [catIcon, setCatIcon] = useState("");
@@ -342,6 +181,9 @@ export default function AdminPage() {
   const [adminSettingsMsg, setAdminSettingsMsg] = useState("");
   const [siteSettings, setSiteSettings] = useState<SiteSettings>({ disableUserEmailVerification: false, disableCheckoutEmailVerification: false });
   const [siteSettingsMsg, setSiteSettingsMsg] = useState("");
+  const [sellerProfile, setSellerProfile] = useState<SellerProfile>(EMPTY_SELLER_PROFILE);
+  const [sellerSettingsMsg, setSellerSettingsMsg] = useState("");
+  const [savingSellerProfile, setSavingSellerProfile] = useState(false);
 
 
 
@@ -369,23 +211,26 @@ export default function AdminPage() {
 
   const fetchData = useCallback(async () => {
     if (!token) return;
-    const [catRes, prodRes, newsRes, ordersRes, siteSettingsRes] = await Promise.all([
+    const [catRes, prodRes, newsRes, siteSettingsRes, sellerRes] = await Promise.all([
       fetch("/api/admin/categories", { headers: hdrs() }),
       fetch("/api/admin/products", { headers: hdrs() }),
       fetch("/api/admin/news", { headers: hdrs() }),
-      fetch("/api/admin/orders", { headers: hdrs() }),
       fetch("/api/admin/settings", { headers: hdrs() }),
+      fetch("/api/admin/seller", { headers: hdrs() }),
     ]);
     if (catRes.ok) setCategories(await catRes.json());
     if (prodRes.ok) setProducts(await prodRes.json());
     if (newsRes.ok) setNews(await newsRes.json());
-    if (ordersRes.ok) setOrders(await ordersRes.json());
     if (siteSettingsRes.ok) {
       const data = await siteSettingsRes.json();
       setSiteSettings({
         disableUserEmailVerification: Boolean(data.disableUserEmailVerification),
         disableCheckoutEmailVerification: Boolean(data.disableCheckoutEmailVerification),
       });
+    }
+    if (sellerRes.ok) {
+      const data = await sellerRes.json();
+      setSellerProfile({ ...EMPTY_SELLER_PROFILE, ...data });
     }
   }, [token, hdrs]);
 
@@ -599,6 +444,30 @@ export default function AdminPage() {
       setTimeout(() => setAdminSettingsMsg(""), 3000);
     } else {
       setAdminSettingsMsg(data.error || "Ошибка");
+    }
+  };
+
+  const updateSellerProfile = async () => {
+    if (savingSellerProfile) return;
+    setSavingSellerProfile(true);
+    setSellerSettingsMsg("");
+    try {
+      const res = await fetch("/api/admin/seller", {
+        method: "PUT",
+        headers: hdrs(),
+        body: JSON.stringify(sellerProfile),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.seller) {
+        setSellerProfile({ ...EMPTY_SELLER_PROFILE, ...data.seller });
+        setSellerSettingsMsg("Данные продавца сохранены");
+      } else {
+        setSellerSettingsMsg(data.error || "Не удалось сохранить данные");
+      }
+    } catch {
+      setSellerSettingsMsg("Не удалось связаться с сервером. Проверьте подключение и повторите попытку.");
+    } finally {
+      setSavingSellerProfile(false);
     }
   };
 
@@ -891,32 +760,6 @@ export default function AdminPage() {
     fetchData();
   };
 
-  // Order status update
-  const updateOrderStatus = async (id: string, status: string) => {
-    await fetch("/api/admin/orders", { method: "PUT", headers: hdrs(), body: JSON.stringify({ id, status }) });
-    fetchData();
-  };
-
-  const updateOrderNote = async (id: string, adminNote: string) => {
-    const res = await fetch("/api/admin/orders", {
-      method: "PUT",
-      headers: hdrs(),
-      body: JSON.stringify({ id, adminNote }),
-    });
-    if (!res.ok) return false;
-    const updated = await res.json();
-    setOrders((current) => current.map((order) => (
-      order.id === id ? { ...order, adminNote: updated.adminNote || "" } : order
-    )));
-    return true;
-  };
-
-  const deleteOrder = async (id: string) => {
-    if (!confirm("Удалить заказ? Это действие необратимо.")) return;
-    await fetch("/api/admin/orders", { method: "DELETE", headers: hdrs(), body: JSON.stringify({ id }) });
-    fetchData();
-  };
-
   if (!token) {
     return (
       <div className="min-h-screen bg-bg-light flex items-center justify-center px-4">
@@ -965,8 +808,24 @@ export default function AdminPage() {
     }
     for (const list of byParent.values()) list.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "ru"));
     const result: Category[] = [];
-    const visit = (parentId: string | null) => { for (const item of byParent.get(parentId) || []) { result.push(item); visit(item.id); } };
-    visit(null); return result;
+    const visited = new Set<string>();
+    const visit = (parentId: string | null) => {
+      for (const item of byParent.get(parentId) || []) {
+        if (visited.has(item.id)) continue;
+        visited.add(item.id);
+        result.push(item);
+        visit(item.id);
+      }
+    };
+    visit(null);
+    // Keep legacy/imported cyclic records visible for repair in the admin UI.
+    for (const item of categories) {
+      if (visited.has(item.id)) continue;
+      visited.add(item.id);
+      result.push(item);
+      visit(item.id);
+    }
+    return result;
   })();
   const categoryLabel = (category: Category) => `${"— ".repeat(categoryDepth(category))}${category.name}`;
   const categoryPathLabel = (category: Category) => {
@@ -981,7 +840,9 @@ export default function AdminPage() {
   }
   const categoryParentOptions = sortedCategories.filter((category) => categoryDepth(category) < 3 && !invalidParentIds.has(category.id));
   const tabLabels: Record<TabType, string> = {
-    analytics: "Статистика", categories: "Категории", products: "Товары", reviews: "Отзывы", news: "Новости", orders: `Заказы (${orders.length})`, inquiries: "Заявки", callbacks: `Заявки на звонок`, clients: "Клиенты", constructor: "Конструктор", admins: "Администраторы", settings: "Настройки",
+    analytics: "Статистика", categories: "Категории", products: "Товары", reviews: "Отзывы", news: "Новости",
+    inquiries: "Заявки", callbacks: "Заявки на звонок", clients: "Клиенты", constructor: "Конструктор",
+    admins: "Администраторы", seller: "Данные продавца", settings: "Настройки",
   };
 
   return (
@@ -1002,14 +863,27 @@ export default function AdminPage() {
       </header>
 
       <div className="max-w-7xl mx-auto px-4 py-6">
-        <div className="flex gap-2 mb-6 flex-wrap">
-          {(Object.keys(tabLabels) as TabType[]).map((tab) => (
-            <button key={tab} onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 rounded-lg font-medium text-sm transition-colors ${activeTab === tab ? "bg-primary text-white" : "bg-bg-white text-text-gray hover:text-text-dark border border-border"}`}>
-              {tabLabels[tab]}
-            </button>
-          ))}
-        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
+          <aside className="hidden lg:block sticky top-5 rounded-xl border border-border bg-bg-white p-3 shadow-sm">
+            <p className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-text-light">Управление магазином</p>
+            <nav className="space-y-1">
+              {(Object.keys(tabLabels) as TabType[]).map((tab) => (
+                <button key={tab} onClick={() => setActiveTab(tab)}
+                  className={`w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${activeTab === tab ? "bg-primary text-white shadow-sm" : "text-text-gray hover:bg-bg-light hover:text-text-dark"}`}>
+                  {tabLabels[tab]}
+                </button>
+              ))}
+            </nav>
+          </aside>
+          <main className="min-w-0">
+            <nav aria-label="Разделы панели" className="mb-5 flex gap-2 overflow-x-auto pb-2 lg:hidden">
+              {(Object.keys(tabLabels) as TabType[]).map((tab) => (
+                <button key={tab} onClick={() => setActiveTab(tab)}
+                  className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${activeTab === tab ? "bg-primary text-white" : "border border-border bg-bg-white text-text-gray"}`}>
+                  {tabLabels[tab]}
+                </button>
+              ))}
+            </nav>
 
         {/* Analytics */}
         {activeTab === "analytics" && <AnalyticsPanel token={token} />}
@@ -1073,7 +947,7 @@ export default function AdminPage() {
                         <div>
                           <span className="font-medium text-text-dark">{cat.name}</span>
                           <span className="text-xs text-primary ml-2">{categoryLevelName(depth)}</span>
-                          <span className="text-text-light text-sm ml-2">({cat._count?.products || 0} товаров)</span>
+                          <span className="text-text-light text-sm ml-2">({cat.productCount ?? cat._count?.products ?? 0} товаров)</span>
                         </div>
                       </div>
                       <div className="flex gap-2">
@@ -1620,10 +1494,6 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* Orders */}
-        {activeTab === "orders" && (
-          <OrdersPanel orders={orders} statusLabels={statusLabels} updateOrderStatus={updateOrderStatus} updateOrderNote={updateOrderNote} deleteOrder={deleteOrder} token={token} />
-        )}
         {/* Inquiries */}
         {activeTab === "reviews" && <ReviewsPanel token={token} />}
 
@@ -1640,6 +1510,62 @@ export default function AdminPage() {
 
         {/* Admins */}
         {activeTab === "admins" && <AdminsPanel token={token} />}
+
+        {/* Seller profile */}
+        {activeTab === "seller" && (
+          <div className="max-w-3xl space-y-4">
+            <div className="bg-bg-white rounded-xl border border-border p-5">
+              <div className="mb-4">
+                <h2 className="font-bold text-text-dark">Данные продавца и оператора</h2>
+                <p className="text-sm text-text-gray mt-1">Здесь указываются фактические сведения. Они используются на публичных юридических страницах. Не заполняйте поля предположительными данными.</p>
+              </div>
+              {sellerSettingsMsg && (
+                <p role="status" className={`text-sm mb-4 ${sellerSettingsMsg.includes("не удалось") || sellerSettingsMsg.includes("Ошибка") ? "text-danger" : "text-success"}`}>{sellerSettingsMsg}</p>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {([
+                  ["sellerName", "Полное наименование продавца", "Например: полное зарегистрированное наименование", "text"],
+                  ["operatorName", "Оператор персональных данных", "Если отличается от продавца — укажите отдельно", "text"],
+                  ["sellerInn", "ИНН", "10 или 12 цифр", "text"],
+                  ["sellerOgrn", "ОГРН / ОГРНИП", "13 или 15 цифр", "text"],
+                  ["sellerKpp", "КПП", "9 цифр, если применимо", "text"],
+                  ["sellerEmail", "Email продавца", "Публичный адрес электронной почты", "email"],
+                  ["sellerPhone", "Телефон продавца", "+7 ...", "tel"],
+                  ["sellerSupportEmail", "Email для обращений", "Контакт по вопросам и персональным данным", "email"],
+                  ["sellerSupportPhone", "Телефон для обращений", "Контактный номер", "tel"],
+                  ["sellerWorkingHours", "Часы работы", "Например: Пн–Пт, 10:00–18:00", "text"],
+                ] as const).map(([field, label, placeholder, type]) => (
+                  <label key={field} className="block">
+                    <span className="block text-sm font-medium text-text-dark mb-1">{label}</span>
+                    <input
+                      type={type}
+                      value={sellerProfile[field]}
+                      maxLength={{ sellerName: 300, operatorName: 300, sellerInn: 12, sellerOgrn: 15, sellerKpp: 9, sellerEmail: 254, sellerPhone: 50, sellerSupportEmail: 254, sellerSupportPhone: 50, sellerWorkingHours: 300 }[field]}
+                      placeholder={placeholder}
+                      onChange={(e) => setSellerProfile((prev) => ({ ...prev, [field]: e.target.value }))}
+                      className="w-full border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-primary"
+                    />
+                  </label>
+                ))}
+                <label className="block md:col-span-2">
+                  <span className="block text-sm font-medium text-text-dark mb-1">Юридический адрес</span>
+                  <textarea rows={2} maxLength={1000} value={sellerProfile.sellerLegalAddress} onChange={(e) => setSellerProfile((prev) => ({ ...prev, sellerLegalAddress: e.target.value }))} className="w-full border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-primary" />
+                </label>
+                <label className="block md:col-span-2">
+                  <span className="block text-sm font-medium text-text-dark mb-1">Почтовый адрес</span>
+                  <textarea rows={2} maxLength={1000} value={sellerProfile.sellerPostalAddress} onChange={(e) => setSellerProfile((prev) => ({ ...prev, sellerPostalAddress: e.target.value }))} className="w-full border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-primary" />
+                </label>
+              </div>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <button onClick={updateSellerProfile} disabled={savingSellerProfile} className="bg-primary hover:bg-primary-dark disabled:opacity-60 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg transition-colors font-medium">
+                  {savingSellerProfile ? "Сохранение…" : "Сохранить данные продавца"}
+                </button>
+                <button onClick={() => setSellerProfile(EMPTY_SELLER_PROFILE)} type="button" className="border border-border text-text-gray px-4 py-2.5 rounded-lg hover:bg-bg-light">Очистить форму</button>
+              </div>
+              <p className="text-xs text-text-gray mt-3">Изменения сохраняются в базе сайта. После сохранения юридические страницы используют новые сведения без пересборки приложения.</p>
+            </div>
+          </div>
+        )}
 
         {/* Settings */}
         {activeTab === "settings" && (
@@ -1713,6 +1639,8 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+          </main>
+        </div>
       </div>
     </div>
   );
@@ -1724,7 +1652,6 @@ function AnalyticsPanel({ token }: { token: string }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
     fetch(`/api/admin/analytics?period=${period}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
@@ -1748,7 +1675,10 @@ function AnalyticsPanel({ token }: { token: string }) {
           {(["day", "week", "month"] as const).map((p) => (
             <button
               key={p}
-              onClick={() => setPeriod(p)}
+              onClick={() => {
+                if (period !== p) setLoading(true);
+                setPeriod(p);
+              }}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                 period === p ? "bg-primary text-white" : "bg-bg-white border border-border text-text-gray hover:text-primary"
               }`}
@@ -1878,6 +1808,7 @@ function AnalyticsPanel({ token }: { token: string }) {
 
 interface InquiryItem {
   id: string;
+  source: "checkout" | "quick-order";
   name: string;
   email: string;
   phone: string;
@@ -1895,29 +1826,78 @@ interface InquiryItem {
 function InquiriesPanel({ token }: { token: string }) {
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [savingNote, setSavingNote] = useState<string | null>(null);
   const [noteMessage, setNoteMessage] = useState<Record<string, string>>({});
 
-  const loadInquiries = async () => {
-    const res = await fetch("/api/admin/inquiries", { headers: { Authorization: `Bearer ${token}` } });
-    if (res.ok) setInquiries(await res.json());
-    setLoading(false);
-  };
+  const loadInquiries = useCallback(async () => {
+    setLoadError("");
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const [inquiryRes, quickOrderRes] = await Promise.all([
+        fetch("/api/admin/inquiries", { headers }),
+        fetch("/api/admin/quick-orders", { headers }),
+      ]);
+      if (!inquiryRes.ok || !quickOrderRes.ok) {
+        setLoadError("Не удалось загрузить все заявки. Проверьте права доступа и повторите загрузку.");
+        return;
+      }
+      const checkoutInquiries = await inquiryRes.json() as Omit<InquiryItem, "source">[];
+      const quickOrders = await quickOrderRes.json() as {
+        id: string; name: string; email?: string; phone: string; productId: string;
+        productName: string; quantity: number; status: string; createdAt: string;
+      }[];
+      const combined: InquiryItem[] = [
+        ...checkoutInquiries.map((item) => ({ ...item, source: "checkout" as const })),
+        ...quickOrders.map((item) => ({
+          id: item.id,
+          source: "quick-order" as const,
+          name: item.name,
+          email: item.email || "",
+          phone: item.phone,
+          items: JSON.stringify([{ productName: item.productName || `Товар (${item.productId})`, quantity: item.quantity || 1, price: 0, isPack: false }]),
+          comment: "",
+          adminNote: "",
+          preferredContact: "phone",
+          deliveryMethod: "",
+          address: "",
+          total: 0,
+          status: item.status || "new",
+          createdAt: item.createdAt,
+        })),
+      ];
+      combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      setInquiries(combined);
+    } catch {
+      setLoadError("Ошибка соединения при загрузке заявок.");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
 
-  useEffect(() => { loadInquiries(); }, []);
+  // This effect starts an async API load; state updates reflect the response.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional API synchronization.
+  useEffect(() => { void loadInquiries(); }, [loadInquiries]);
 
-  const updateStatus = async (id: string, status: string) => {
-    await fetch("/api/admin/inquiries", {
+  const apiFor = (source: InquiryItem["source"]) => source === "quick-order" ? "/api/admin/quick-orders" : "/api/admin/inquiries";
+
+  const updateStatus = async (inquiry: InquiryItem, status: string) => {
+    const res = await fetch(apiFor(inquiry.source), {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ id, status }),
+      body: JSON.stringify({ id: inquiry.id, status }),
     });
-    loadInquiries();
+    if (!res.ok) {
+      setLoadError("Не удалось изменить статус заявки.");
+      return;
+    }
+    await loadInquiries();
   };
 
   const saveAdminNote = async (inquiry: InquiryItem) => {
+    if (inquiry.source !== "checkout") return;
     const adminNote = noteDrafts[inquiry.id] ?? inquiry.adminNote ?? "";
     setSavingNote(inquiry.id);
     setNoteMessage((current) => ({ ...current, [inquiry.id]: "" }));
@@ -1933,7 +1913,7 @@ function InquiriesPanel({ token }: { token: string }) {
     }
     const updated = await res.json();
     setInquiries((current) => current.map((item) => (
-      item.id === inquiry.id ? { ...item, adminNote: updated.adminNote || "" } : item
+      item.id === inquiry.id && item.source === "checkout" ? { ...item, adminNote: updated.adminNote || "" } : item
     )));
     setNoteDrafts((current) => {
       const next = { ...current };
@@ -1943,14 +1923,18 @@ function InquiriesPanel({ token }: { token: string }) {
     setNoteMessage((current) => ({ ...current, [inquiry.id]: "Сохранено" }));
   };
 
-  const deleteInquiry = async (id: string) => {
-    if (!confirm("Удалить заявку?")) return;
-    await fetch("/api/admin/inquiries", {
+  const deleteInquiry = async (inquiry: InquiryItem) => {
+    if (!confirm("Удалить заявку? Это действие необратимо.")) return;
+    const res = await fetch(apiFor(inquiry.source), {
       method: "DELETE",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id: inquiry.id }),
     });
-    loadInquiries();
+    if (!res.ok) {
+      setLoadError("Не удалось удалить заявку.");
+      return;
+    }
+    await loadInquiries();
   };
 
   const statusLabels: Record<string, string> = { new: "Новая", processing: "В работе", done: "Завершена", cancelled: "Отменена" };
@@ -1959,110 +1943,119 @@ function InquiriesPanel({ token }: { token: string }) {
   const deliveryLabels: Record<string, string> = { cdek: "СДЭК", russian_post: "Почта России", pickup: "Самовывоз" };
 
   const parseItems = (itemsStr: string): { productName: string; quantity: number; price: number; isPack: boolean }[] => {
-    try { return JSON.parse(itemsStr); } catch { return []; }
+    try { const parsed = JSON.parse(itemsStr); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
   };
 
-  if (loading) return <p className="text-text-gray">Загрузка...</p>;
+  if (loading) return <p className="text-text-gray">Загрузка заявок...</p>;
 
   return (
-    <div className="bg-bg-white rounded-xl border border-border p-5">
-      <h2 className="font-bold text-text-dark mb-4">Заявки ({inquiries.length})</h2>
-      {inquiries.length === 0 ? <p className="text-text-gray text-sm">Заявок пока нет</p> : (
-        <div className="space-y-3">
-          {inquiries.map((inq) => {
-            const items = parseItems(inq.items);
-            const isExpanded = expandedId === inq.id;
-            return (
-              <div key={inq.id} className="p-4 bg-bg-light rounded-lg">
-                <div className="flex items-center justify-between flex-wrap gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${statusColors[inq.status] || "bg-gray-200"}`}>
-                        {statusLabels[inq.status] || inq.status}
-                      </span>
-                      <span className="text-xs text-text-gray">{new Date(inq.createdAt).toLocaleString("ru-RU")}</span>
-                      <span className="text-xs font-medium text-text-dark">{inq.total.toLocaleString("ru-RU")} ₽</span>
-                    </div>
-                    <p className="font-medium text-text-dark">{inq.name}</p>
-                    <div className="flex flex-wrap gap-3 text-sm">
-                      <a href={`tel:${inq.phone}`} className="text-primary hover:underline">{inq.phone}</a>
-                      <a href={`mailto:${inq.email}`} className="text-primary hover:underline">{inq.email}</a>
-                    </div>
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-gray">
-                      <span>Связь: <strong className="text-text-dark">{contactLabels[inq.preferredContact] || inq.preferredContact || "Телефон"}</strong></span>
-                      <span>Доставка: <strong className="text-text-dark">{deliveryLabels[inq.deliveryMethod] || inq.deliveryMethod || "СДЭК"}</strong></span>
-                    </div>
-                    {inq.address && <p className="text-xs text-text-gray mt-1">{inq.address}</p>}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => setExpandedId(isExpanded ? null : inq.id)}
-                      className="text-sm px-3 py-1 rounded-lg border border-border text-text-gray hover:bg-bg-light transition-colors">
-                      {isExpanded ? "Свернуть" : "Товары"}
-                    </button>
-                    <select value={inq.status} onChange={(e) => updateStatus(inq.id, e.target.value)}
-                      className="border border-border rounded-lg px-3 py-1 text-sm focus:outline-none focus:border-primary">
-                      {Object.entries(statusLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                    </select>
-                    <button onClick={() => deleteInquiry(inq.id)}
-                      className="text-sm px-3 py-1 rounded-lg border border-danger text-danger hover:bg-danger hover:text-white transition-colors">
-                      Удалить
-                    </button>
-                  </div>
-                </div>
-                {isExpanded && items.length > 0 && (
-                  <div className="mt-3 border-t border-border pt-3 space-y-1">
-                    {items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between text-sm text-text-gray">
-                        <span>{item.productName} × {item.quantity}{item.isPack ? " (упаковка)" : ""}</span>
-                        <span>{(item.price * item.quantity).toLocaleString("ru-RU")} ₽</span>
-                      </div>
-                    ))}
-                    {inq.comment && <p className="text-sm text-text-gray mt-2 italic">Комментарий: {inq.comment}</p>}
-                  </div>
-                )}
-                {inq.comment && !isExpanded && (
-                  <p className="mt-2 text-sm italic text-text-gray">Комментарий клиента: {inq.comment}</p>
-                )}
-                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <label htmlFor={`inquiry-admin-note-${inq.id}`} className="text-xs font-semibold text-amber-900">
-                      📝 Заметка администратора
-                    </label>
-                    <span className="text-xs text-amber-700">
-                      {noteMessage[inq.id] || "Клиенту не видна"}
-                    </span>
-                  </div>
-                  <div className="flex items-end gap-2">
-                    <textarea
-                      id={`inquiry-admin-note-${inq.id}`}
-                      value={noteDrafts[inq.id] ?? inq.adminNote ?? ""}
-                      onChange={(event) => {
-                        setNoteDrafts((current) => ({ ...current, [inq.id]: event.target.value }));
-                        setNoteMessage((current) => ({ ...current, [inq.id]: "" }));
-                      }}
-                      onKeyDown={(event) => {
-                        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") saveAdminNote(inq);
-                      }}
-                      maxLength={5000}
-                      rows={2}
-                      placeholder="Например: связаться в Telegram после 18:00"
-                      className="min-h-16 flex-1 resize-y rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-text-dark focus:border-amber-500 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => saveAdminNote(inq)}
-                      disabled={savingNote === inq.id || (noteDrafts[inq.id] ?? inq.adminNote ?? "") === (inq.adminNote ?? "")}
-                      className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {savingNote === inq.id ? "..." : "Сохранить"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-xl font-bold text-text-dark">Заявки ({inquiries.length})</h2>
+          <p className="text-xs text-text-gray mt-1">Заявки с оформления заказа и формы «Купить в 1 клик» в одной ленте</p>
         </div>
-      )}
+        <button type="button" onClick={() => { setLoading(true); void loadInquiries(); }} className="rounded-lg border border-border bg-bg-white px-3 py-2 text-sm text-text-gray hover:text-text-dark">
+          Обновить
+        </button>
+      </div>
+      {loadError && <p role="alert" className="rounded-lg border border-danger/20 bg-danger/5 px-3 py-2 text-sm text-danger">{loadError}</p>}
+      <div className="rounded-xl border border-border bg-bg-white p-5">
+        {inquiries.length === 0 ? <p className="text-text-gray text-sm">Заявок пока нет</p> : (
+          <div className="space-y-3">
+            {inquiries.map((inq) => {
+              const items = parseItems(inq.items);
+              const isExpanded = expandedId === `${inq.source}:${inq.id}`;
+              return (
+                <div key={`${inq.source}:${inq.id}`} className="rounded-lg border border-border/70 bg-bg-light p-4">
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <span className={`text-xs px-2 py-0.5 rounded-full ${statusColors[inq.status] || "bg-gray-200"}`}>
+                          {statusLabels[inq.status] || inq.status}
+                        </span>
+                        <span className={`text-[11px] px-2 py-0.5 rounded-full ${inq.source === "quick-order" ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-700"}`}>
+                          {inq.source === "quick-order" ? "Купить в 1 клик" : "Оформление заказа"}
+                        </span>
+                        <span className="text-xs text-text-gray">{new Date(inq.createdAt).toLocaleString("ru-RU")}</span>
+                        {inq.source === "checkout" && <span className="text-xs font-medium text-text-dark">{inq.total.toLocaleString("ru-RU")} ₽</span>}
+                      </div>
+                      <p className="font-medium text-text-dark">{inq.name}</p>
+                      <div className="flex flex-wrap gap-3 text-sm">
+                        {inq.phone && <a href={`tel:${inq.phone}`} className="text-primary hover:underline">{inq.phone}</a>}
+                        {inq.email && <a href={`mailto:${inq.email}`} className="text-primary hover:underline">{inq.email}</a>}
+                        {!inq.email && <span className="text-xs text-text-light">Email не указан в исторической заявке</span>}
+                      </div>
+                      {inq.source === "checkout" && (
+                        <>
+                          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-gray">
+                            <span>Связь: <strong className="text-text-dark">{contactLabels[inq.preferredContact] || inq.preferredContact || "Телефон"}</strong></span>
+                            <span>Доставка: <strong className="text-text-dark">{deliveryLabels[inq.deliveryMethod] || inq.deliveryMethod || "Не указана"}</strong></span>
+                          </div>
+                          {inq.address && <p className="text-xs text-text-gray mt-1">{inq.address}</p>}
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button onClick={() => setExpandedId(isExpanded ? null : `${inq.source}:${inq.id}`)}
+                        className="text-sm px-3 py-1 rounded-lg border border-border text-text-gray hover:bg-white transition-colors">
+                        {isExpanded ? "Свернуть" : "Товар"}
+                      </button>
+                      <select value={inq.status} onChange={(e) => updateStatus(inq, e.target.value)}
+                        className="border border-border rounded-lg px-3 py-1 text-sm focus:outline-none focus:border-primary">
+                        {Object.entries(statusLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                      <button onClick={() => deleteInquiry(inq)}
+                        className="text-sm px-3 py-1 rounded-lg border border-danger text-danger hover:bg-danger hover:text-white transition-colors">
+                        Удалить
+                      </button>
+                    </div>
+                  </div>
+                  {isExpanded && items.length > 0 && (
+                    <div className="mt-3 border-t border-border pt-3 space-y-1">
+                      {items.map((item, idx) => (
+                        <div key={idx} className="flex justify-between gap-3 text-sm text-text-gray">
+                          <span>{item.productName} × {item.quantity}{item.isPack ? " (упаковка)" : ""}</span>
+                          {inq.source === "checkout" && <span>{Math.round(item.price * item.quantity * (item.isPack ? 0.9 : 1)).toLocaleString("ru-RU")} ₽</span>}
+                        </div>
+                      ))}
+                      {inq.comment && <p className="text-sm text-text-gray mt-2 italic">Комментарий: {inq.comment}</p>}
+                    </div>
+                  )}
+                  {inq.comment && !isExpanded && <p className="mt-2 text-sm italic text-text-gray">Комментарий клиента: {inq.comment}</p>}
+                  {inq.source === "checkout" && (
+                    <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label htmlFor={`inquiry-admin-note-${inq.id}`} className="text-xs font-semibold text-amber-900">Заметка администратора</label>
+                        <span className="text-xs text-amber-700">{noteMessage[inq.id] || "Клиенту не видна"}</span>
+                      </div>
+                      <div className="flex items-end gap-2">
+                        <textarea
+                          id={`inquiry-admin-note-${inq.id}`}
+                          value={noteDrafts[inq.id] ?? inq.adminNote ?? ""}
+                          onChange={(event) => {
+                            setNoteDrafts((current) => ({ ...current, [inq.id]: event.target.value }));
+                            setNoteMessage((current) => ({ ...current, [inq.id]: "" }));
+                          }}
+                          onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") void saveAdminNote(inq); }}
+                          maxLength={5000} rows={2}
+                          placeholder="Например: связаться после 18:00"
+                          className="min-h-16 flex-1 resize-y rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-text-dark focus:border-amber-500 focus:outline-none"
+                        />
+                        <button type="button" onClick={() => void saveAdminNote(inq)}
+                          disabled={savingNote === inq.id || (noteDrafts[inq.id] ?? inq.adminNote ?? "") === (inq.adminNote ?? "")}
+                          className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50">
+                          {savingNote === inq.id ? "..." : "Сохранить"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -2071,13 +2064,15 @@ function CallbacksPanel({ token }: { token: string }) {
   const [callbacks, setCallbacks] = useState<CallbackItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadCallbacks = async () => {
+  const loadCallbacks = useCallback(async () => {
     const res = await fetch("/api/admin/callbacks", { headers: { Authorization: `Bearer ${token}` } });
     if (res.ok) setCallbacks(await res.json());
     setLoading(false);
-  };
+  }, [token]);
 
-  useEffect(() => { loadCallbacks(); }, []);
+  // This effect starts an async API load; state updates reflect the response.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional API synchronization.
+  useEffect(() => { void loadCallbacks(); }, [loadCallbacks]);
 
   const updateStatus = async (id: string, status: string) => {
     await fetch("/api/admin/callbacks", {
@@ -2168,19 +2163,27 @@ interface ClientDetails {
 }
 
 function ClientsPanel({ token }: { token: string }) {
+  const statusLabels: Record<string, string> = {
+    new: "Новый",
+    processing: "В обработке",
+    delivered: "Доставлен",
+    cancelled: "Отменён",
+  };
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<ClientDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
 
-  const loadClients = async () => {
+  const loadClients = useCallback(async () => {
     const res = await fetch("/api/admin/clients", { headers: { Authorization: `Bearer ${token}` } });
     if (res.ok) setClients(await res.json());
     setLoading(false);
-  };
+  }, [token]);
 
-  useEffect(() => { loadClients(); }, []);
+  // This effect starts an async API load; state updates reflect the response.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional API synchronization.
+  useEffect(() => { void loadClients(); }, [loadClients]);
 
   const deleteClient = async (id: string, email: string) => {
     if (!confirm(`Удалить аккаунт клиента ${email}? Это действие необратимо — будут удалены все данные, заказы и отзывы.`)) return;
@@ -2392,6 +2395,8 @@ function ConstructorPanel({ token }: { token: string }) {
     setLoading(false);
   }, [token]);
 
+  // This effect starts an async API load; state updates reflect the response.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional API synchronization.
   useEffect(() => { load(); }, [load]);
 
   const save = async () => {
@@ -2594,6 +2599,8 @@ function AdminsPanel({ token }: { token: string }) {
     setLoading(false);
   }, [token]);
 
+  // This effect starts an async API load; state updates reflect the response.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional API synchronization.
   useEffect(() => { load(); }, [load]);
 
   const create = async () => {
@@ -2779,16 +2786,19 @@ function ReviewsPanel({ token }: { token: string }) {
   const authHdr = { Authorization: `Bearer ${token}` };
   const jsonHdr = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 
-  const load = async () => {
-    const res = await fetch("/api/admin/reviews", { headers: authHdr });
+  const load = useCallback(async () => {
+    const res = await fetch("/api/admin/reviews", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
     if (res.ok) setProducts(await res.json());
     setLoading(false);
-  };
+  }, [token]);
 
+  // This effect starts an async API load; state updates reflect the response.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional API synchronization.
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load]);
 
   const openForm = (p: ReviewProduct) => {
     setFormProductId(formProductId === p.id ? null : p.id);

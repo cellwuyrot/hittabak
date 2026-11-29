@@ -18,6 +18,7 @@ export default function RecentlyViewed() {
   useEffect(() => {
     try {
       const viewed: ViewedProduct[] = JSON.parse(localStorage.getItem("recentlyViewed") || "[]");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore browser-only history after hydration.
       setProducts(viewed.slice(0, 6));
     } catch {}
   }, []);

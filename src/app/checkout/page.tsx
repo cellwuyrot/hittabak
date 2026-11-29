@@ -22,6 +22,7 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [emailVerified, setEmailVerified] = useState(false);
+  const [checkoutProof, setCheckoutProof] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const [codeSending, setCodeSending] = useState(false);
@@ -147,7 +148,16 @@ export default function CheckoutPage() {
       });
       const data = await res.json();
       if (!res.ok) { setCodeError(data.error || "Неверный код"); }
-      else { setEmailVerified(true); setCodeError(""); }
+      else if (typeof data.checkoutProof === "string") {
+        setCheckoutProof(data.checkoutProof);
+        setEmailVerified(true);
+        setCodeError("");
+      } else if (data.verificationDisabled) {
+        setEmailVerified(true);
+        setCodeError("");
+      } else {
+        setCodeError("Не удалось подтвердить email. Запросите новый код.");
+      }
     } catch { setCodeError("Ошибка сети"); }
     setCodeVerifying(false);
   };
@@ -155,7 +165,7 @@ export default function CheckoutPage() {
   const handleSubmit = async () => {
     setError("");
     if (!validateForm()) return;
-    if (!settings.disableCheckoutEmailVerification && !emailVerified) { setError("Подтвердите email"); return; }
+    if (!settings.disableCheckoutEmailVerification && (!emailVerified || !checkoutProof)) { setError("Подтвердите email"); return; }
     if (items.length === 0) { setError("Корзина пуста"); return; }
 
     setLoading(true);
@@ -181,7 +191,7 @@ export default function CheckoutPage() {
             ? "Москва, ул. Складочная, 1, стр. 18"
             : form.address.trim(),
           total,
-          emailVerified: settings.disableCheckoutEmailVerification ? false : emailVerified,
+          checkoutProof: settings.disableCheckoutEmailVerification ? undefined : checkoutProof,
         }),
       });
       const data = await res.json();
@@ -291,7 +301,13 @@ export default function CheckoutPage() {
                           onChange={(e) => {
                             setForm({ ...form, email: e.target.value });
                             setFieldErrors((p) => ({ ...p, email: "" }));
-                            if (!settings.disableCheckoutEmailVerification && emailVerified) { setEmailVerified(false); setCodeSent(false); setVerificationCode(""); }
+                            if (!settings.disableCheckoutEmailVerification) {
+                              setEmailVerified(false);
+                              setCheckoutProof("");
+                              setCodeSent(false);
+                              setVerificationCode("");
+                              setCodeError("");
+                            }
                           }}
                           placeholder="example@mail.ru"
                           disabled={!settings.disableCheckoutEmailVerification && emailVerified}

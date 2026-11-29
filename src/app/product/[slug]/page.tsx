@@ -11,11 +11,12 @@ import CategoryTracker from "@/components/CategoryTracker";
 import ProductReviews from "@/components/ProductReviews";
 import QuickOrderButton from "@/components/QuickOrderButton";
 import StockAlertButton from "@/components/StockAlertButton";
-import ScrollReveal from "@/components/ScrollReveal";
 import ProductViewTracker from "@/components/ProductViewTracker";
 import RecentlyViewed from "@/components/RecentlyViewed";
 import type { Metadata } from "next";
+import { getCategoryHref, getCategoryPathNodes, loadAllCategories } from "@/lib/catalogCategories";
 
+import { serializeJsonLd } from "@/lib/serializeJsonLd";
 export const revalidate = 60;
 
 interface PageProps {
@@ -65,6 +66,10 @@ export default async function ProductPage({ params }: PageProps) {
     },
   });
   if (!product) notFound();
+
+  const categoryTree = await loadAllCategories();
+  const productCategoryPath = getCategoryPathNodes(product.categoryId, categoryTree);
+  const productCategoryHref = getCategoryHref(product.categoryId, categoryTree);
 
   const related = await prisma.product.findMany({
     where: { categoryId: product.categoryId, id: { not: product.id } },
@@ -147,8 +152,10 @@ export default async function ProductPage({ params }: PageProps) {
   const breadcrumbItems = [
     { name: "Главная", url: "https://hittabak.ru/" },
     { name: "Каталог", url: "https://hittabak.ru/catalog" },
-    ...(product.category.parent ? [{ name: product.category.parent.name, url: `https://hittabak.ru/catalog/${product.category.parent.slug}` }] : []),
-    { name: product.category.name, url: product.category.parent ? `https://hittabak.ru/catalog/${product.category.parent.slug}/${product.category.slug}` : `https://hittabak.ru/catalog/${product.category.slug}` },
+    ...productCategoryPath.map((category) => ({
+      name: category.name,
+      url: `https://hittabak.ru${getCategoryHref(category.id, categoryTree)}`,
+    })),
     { name: product.name },
   ];
 
@@ -167,8 +174,8 @@ export default async function ProductPage({ params }: PageProps) {
     <>
       <Header />
       <CategoryTracker categoryId={product.categoryId} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }} />
       <ProductViewTracker id={product.id} name={product.name} slug={product.slug} price={product.price} image={product.image} />
       <main className="flex-1 bg-bg-light">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
@@ -178,14 +185,12 @@ export default async function ProductPage({ params }: PageProps) {
             <span>/</span>
             <Link href="/catalog" className="hover:text-primary">Каталог</Link>
             <span>/</span>
-            {product.category.parent && (
-              <>
-                <Link href={`/catalog/${product.category.parent.slug}`} className="hover:text-primary">{product.category.parent.name}</Link>
+            {productCategoryPath.map((category) => (
+              <span key={category.id} className="inline-flex items-center gap-1.5 sm:gap-2">
+                <Link href={getCategoryHref(category.id, categoryTree)} className="hover:text-primary">{category.name}</Link>
                 <span>/</span>
-              </>
-            )}
-            <Link href={product.category.parent ? `/catalog/${product.category.parent.slug}/${product.category.slug}` : `/catalog/${product.category.slug}`} className="hover:text-primary">{product.category.name}</Link>
-            <span>/</span>
+              </span>
+            ))}
             <span className="text-text-dark">{product.name}</span>
           </nav>
 
@@ -230,7 +235,7 @@ export default async function ProductPage({ params }: PageProps) {
                 {product.color && <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">Цвет:</span><span className="text-text-dark font-medium">{product.color}</span></div>}
                 {product.packSize && <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">В упаковке:</span><span className="text-text-dark font-medium">{product.packSize} шт.</span></div>}
                 {product.expirationDate && <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">Годен до:</span><span className="text-text-dark font-medium">{product.expirationDate}</span></div>}
-                <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">Категория:</span><Link href={product.category.parent ? `/catalog/${product.category.parent.slug}/${product.category.slug}` : `/catalog/${product.category.slug}`} className="text-primary hover:underline">{product.category.name}</Link></div>
+                <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">Категория:</span><Link href={productCategoryHref} className="text-primary hover:underline">{productCategoryPath.map((item) => item.name).join(" / ") || product.category.name}</Link></div>
               </div>
 
               {/* Actions */}

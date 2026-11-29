@@ -5,16 +5,21 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
+    "build:ci": "node scripts/run-isolated-build.cjs",
     "start": "next start",
-    "lint": "eslint",
-    "seed": "npx tsx prisma/seed.ts",
-    "postinstall": "npx prisma generate",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit --pretty false",
+    "test": "npm run test:security",
+    "ci": "npm run test:ci-harness && npm run lint && npm run typecheck && npm run test:security && npm run build:ci",
+    "seed": "tsx prisma/seed.ts",
+    "postinstall": "prisma generate",
     "catalog:migrate": "tsx prisma/migrate-catalog-hierarchy.ts",
-    "test:security": "prisma db push --force-reset && tsx --test --test-concurrency=1 tests/security/*.test.ts",
-    "reviews:ai-report": "tsx scripts/report-ai-reviews.ts"
+    "test:security": "node scripts/run-security-tests.cjs",
+    "reviews:ai-report": "tsx scripts/report-ai-reviews.ts",
+    "test:ci-harness": "node --test --test-concurrency=1 tests/ci/runner-isolation.test.cjs"
   },
   "prisma": {
-    "seed": "npx tsx prisma/seed.ts"
+    "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.8.0",

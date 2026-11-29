@@ -1,3 +1,4 @@
+import { sanitizeRichText } from "@/lib/sanitizeRichText";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { prisma } from "@/lib/prisma";
@@ -48,7 +49,7 @@ export default async function BlogPostPage({ params }: Props) {
           <nav className="text-sm text-text-gray mb-6">
             <Link href="/" className="hover:text-accent">Главная</Link>
             <span className="mx-2">/</span>
-            <Link href="/blog" className="hover:text-accent">Блог</Link>
+            <Link href="/news" className="hover:text-accent">Новости</Link>
             <span className="mx-2">/</span>
             <span className="text-text-dark">{post.title}</span>
           </nav>
@@ -65,7 +66,7 @@ export default async function BlogPostPage({ params }: Props) {
             {new Date(post.createdAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" })}
           </time>
 
-          <div className="prose prose-lg max-w-none text-text-dark" dangerouslySetInnerHTML={{ __html: post.content }} />
+          <div className="prose prose-lg max-w-none text-text-dark" dangerouslySetInnerHTML={{ __html: sanitizeRichText(post.content) }} />
         </article>
 
         {relatedPosts.length > 0 && (

@@ -4,6 +4,7 @@ import ScrollReveal from "@/components/ScrollReveal";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 
+import { serializeJsonLd } from "@/lib/serializeJsonLd";
 export const revalidate = 60;
 
 export default async function HomePage() {
@@ -63,7 +64,7 @@ export default async function HomePage() {
   return (
     <>
       <Header />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(websiteLd) }} />
       <main className="flex-1 pb-16 lg:pb-0">
 
         {/* 1. Hero Block — neon diamond gradient */}

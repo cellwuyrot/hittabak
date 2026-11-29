@@ -1,11 +1,15 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
+import { loadAllCategories } from "@/lib/catalogCategories";
+import { buildCategorySitemapEntries, deduplicateSitemapEntries } from "@/lib/sitemapUrls";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://hittabak.ru";
+const BASE_URL = new URL(
+  process.env.NEXT_PUBLIC_BASE_URL || "https://hittabak.ru",
+).origin;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [categories, products, blogPosts, news] = await Promise.all([
-    prisma.category.findMany({ select: { slug: true, parent: { select: { slug: true } } } }),
+    loadAllCategories(),
     prisma.product.findMany({ select: { slug: true, updatedAt: true } }),
     prisma.blogPost.findMany({ where: { published: true }, select: { slug: true, updatedAt: true } }),
     prisma.news.findMany({ where: { published: true }, select: { slug: true, updatedAt: true } }),
@@ -14,9 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages: MetadataRoute.Sitemap = [
     { url: BASE_URL, lastModified: new Date(), changeFrequency: "daily", priority: 1 },
     { url: `${BASE_URL}/catalog`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-    { url: `${BASE_URL}/catalog/nagrevateli-tabaka`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-    { url: `${BASE_URL}/catalog/stiki-dlya-nagrevatelej`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-    { url: `${BASE_URL}/blog`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
+    { url: `${BASE_URL}/news`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
     { url: `${BASE_URL}/about`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
     { url: `${BASE_URL}/stores`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.7 },
     { url: `${BASE_URL}/faq`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.6 },
@@ -24,12 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/referral`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
   ];
 
-  const categoryPages: MetadataRoute.Sitemap = categories.map((cat) => ({
-    url: cat.parent ? `${BASE_URL}/catalog/${cat.parent.slug}/${cat.slug}` : `${BASE_URL}/catalog/${cat.slug}`,
-    lastModified: new Date(),
-    changeFrequency: "daily" as const,
-    priority: 0.8,
-  }));
+  const categoryPages = buildCategorySitemapEntries(BASE_URL, categories);
 
   const productPages: MetadataRoute.Sitemap = products.map((p) => ({
     url: `${BASE_URL}/product/${p.slug}`,
@@ -52,5 +49,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticPages, ...categoryPages, ...productPages, ...blogPages, ...newsPages];
+  return deduplicateSitemapEntries([
+    ...staticPages,
+    ...categoryPages,
+    ...productPages,
+    ...blogPages,
+    ...newsPages,
+  ]);
 }

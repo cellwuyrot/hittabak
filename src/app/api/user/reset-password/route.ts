@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   if (body.action === "request") {
     if (typeof body.email !== "string" || !emailPattern.test(normalizeEmail(body.email))) return NextResponse.json({ error: "Некорректный email" }, { status: 400 });
     const email = normalizeEmail(body.email);
-    if (!takeRateLimit(`reset-request-ip:${ip}`, 10, 15*60_000) || !takeRateLimit(`reset-request-pair:${ip}:${hash(email)}`, 3, 15*60_000)) return NextResponse.json({ error: "Слишком много запросов" }, { status: 429 });
+    if (!await takeRateLimit(`reset-request-ip:${ip}`, 10, 15*60_000) || !await takeRateLimit(`reset-request-pair:${ip}:${hash(email)}`, 3, 15*60_000)) return NextResponse.json({ error: "Слишком много запросов" }, { status: 429 });
     const user = await prisma.user.findUnique({ where: { email } });
     if (user) {
       const raw = randomBytes(32).toString("base64url");
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, message: GENERIC });
   }
   if (body.action === "reset") {
-    if (!takeRateLimit(`reset-apply-ip:${ip}`, 10, 15*60_000)) return NextResponse.json({ error: "Слишком много попыток" }, { status: 429 });
+    if (!await takeRateLimit(`reset-apply-ip:${ip}`, 10, 15*60_000)) return NextResponse.json({ error: "Слишком много попыток" }, { status: 429 });
     if (typeof body.token !== "string" || body.token.length < 32 || typeof body.newPassword !== "string") return NextResponse.json({ error: "Неверный или просроченный код восстановления" }, { status: 400 });
     if (body.newPassword.length < 8) return NextResponse.json({ error: "Пароль должен быть минимум 8 символов" }, { status: 400 });
     const tokenHash = hash(body.token); const password = await bcrypt.hash(body.newPassword, 12); const now = new Date();

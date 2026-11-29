@@ -77,7 +77,7 @@ export default function CartPage() {
   }, []);
 
   useEffect(() => {
-    if (items.length === 0) { setRecommendations([]); return; }
+    if (items.length === 0) return;
     const categoryIds = [...new Set(items.map((i) => i.product.categoryId).filter(Boolean))];
     const excludeIds = items.map((i) => i.productId);
     const params = new URLSearchParams();
@@ -266,7 +266,7 @@ export default function CartPage() {
                   Оставить заявку
                 </Link>
               </div>
-              {recommendations.length > 0 && (
+              {items.length > 0 && recommendations.length > 0 && (
                 <div className="mt-6 sm:mt-8">
                   <h2 className="text-base sm:text-lg font-bold text-text-dark mb-3 sm:mb-4">Вам также может понравиться</h2>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3">

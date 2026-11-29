@@ -11,13 +11,13 @@ export async function POST(request: Request) {
   if(typeof body.email!=="string"||!emailPattern.test(norm(body.email))) return Response.json({error:"Укажите корректный email"},{status:400});
   const email=norm(body.email), ip=clientIp(request);
   if(body.action==="send-code"){
-    if(!takeRateLimit(`verify-send-ip:${ip}`,10,15*60_000)||!takeRateLimit(`verify-send-pair:${ip}:${hash(email)}`,3,15*60_000)) return Response.json({error:"Слишком много запросов"},{status:429});
+    if(!await takeRateLimit(`verify-send-ip:${ip}`,10,15*60_000)||!await takeRateLimit(`verify-send-pair:${ip}:${hash(email)}`,3,15*60_000)) return Response.json({error:"Слишком много запросов"},{status:429});
     const code=randomInt(100000,1000000).toString(); const record=await prisma.emailVerification.create({data:{email,purpose:"registration",codeHash:await bcrypt.hash(code,10),expiresAt:new Date(Date.now()+10*60_000)}});
     const sent=await sendVerificationCode(email,code); if(!sent.success){await prisma.emailVerification.delete({where:{id:record.id}}).catch(()=>undefined); return Response.json({error:"Не удалось отправить код"},{status:503});}
     return Response.json({success:true,message:"Код принят почтовым сервисом для отправки"});
   }
   if(body.action==="verify-code"){
-    if(typeof body.code!=="string"||!/^[0-9]{6}$/.test(body.code)||!takeRateLimit(`verify-check-ip:${ip}`,15,15*60_000)) return Response.json({error:"Неверный код подтверждения"},{status:400});
+    if(typeof body.code!=="string"||!/^[0-9]{6}$/.test(body.code)||!await takeRateLimit(`verify-check-ip:${ip}`,15,15*60_000)) return Response.json({error:"Неверный код подтверждения"},{status:400});
     const record=await prisma.emailVerification.findFirst({where:{email,purpose:"registration",consumedAt:null},orderBy:{createdAt:"desc"}}); const now=new Date();
     if(!record||!record.codeHash||record.expiresAt<=now||record.attempts>=5) return Response.json({error:"Неверный или истёкший код подтверждения"},{status:400});
     if(!(await bcrypt.compare(body.code,record.codeHash))){await prisma.emailVerification.updateMany({where:{id:record.id,consumedAt:null},data:{attempts:{increment:1}}}); return Response.json({error:"Неверный код подтверждения"},{status:400});}

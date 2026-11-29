@@ -1,6 +1,8 @@
 import { authorizeAdmin, adminDenied } from "@/lib/adminAuthorization";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/slugify";
+import { buildCategoryTreeWithCounts, flattenCategoryTree } from "@/lib/categoryTree";
+import { sanitizeRichText } from "@/lib/sanitizeRichText";
 
 
 async function uniqueSlug(name: string) {
@@ -34,11 +36,20 @@ async function validateParent(parentId: string | null, editingId?: string) {
 export async function GET(request: Request) {
   const auth = await authorizeAdmin(request, "content:read");
   if (!auth.ok) return adminDenied(auth);
-  const categories = await prisma.category.findMany({
-    orderBy: [{ order: "asc" }, { name: "asc" }],
-    include: { _count: { select: { products: true, children: true } } },
-  });
-  return Response.json(categories);
+  const [categories, productCounts] = await Promise.all([
+    prisma.category.findMany({
+      orderBy: [{ order: "asc" }, { name: "asc" }],
+      include: { _count: { select: { products: true, children: true } } },
+    }),
+    prisma.product.groupBy({ by: ["categoryId"], _count: { _all: true } }),
+  ]);
+  const directCounts = new Map(productCounts.map((item) => [item.categoryId, item._count._all]));
+  const tree = buildCategoryTreeWithCounts(categories, directCounts);
+  const subtreeCounts = new Map(flattenCategoryTree(tree).map((item) => [item.id, item.productCount]));
+  return Response.json(categories.map((category) => ({
+    ...category,
+    productCount: subtreeCounts.get(category.id) ?? 0,
+  })));
 }
 
 export async function POST(request: Request) {
@@ -51,7 +62,7 @@ export async function POST(request: Request) {
     const category = await prisma.category.create({
       data: {
         name: name.trim(), slug: await uniqueSlug(name), icon: icon || "", order: Number(order) || 0,
-        parentId: validParentId, metaTitle: metaTitle || "", metaDescription: metaDescription || "", seoText: seoText || "",
+        parentId: validParentId, metaTitle: metaTitle || "", metaDescription: metaDescription || "", seoText: sanitizeRichText(typeof seoText === "string" ? seoText : ""),
       },
     });
     return Response.json(category, { status: 201 });
@@ -71,7 +82,7 @@ export async function PUT(request: Request) {
       where: { id },
       data: {
         name: name.trim(), icon: icon || "", order: Number(order) || 0, parentId: validParentId,
-        metaTitle: metaTitle || "", metaDescription: metaDescription || "", seoText: seoText || "",
+        metaTitle: metaTitle || "", metaDescription: metaDescription || "", seoText: sanitizeRichText(typeof seoText === "string" ? seoText : ""),
       },
     });
     return Response.json(category);
