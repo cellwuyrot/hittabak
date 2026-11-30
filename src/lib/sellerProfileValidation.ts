@@ -11,6 +11,8 @@ export const SELLER_PROFILE_FIELDS = [
   "sellerSupportEmail",
   "sellerSupportPhone",
   "sellerWorkingHours",
+  "sellerRegion",
+  "sellerOkved",
 ] as const;
 
 export type SellerProfileField = (typeof SELLER_PROFILE_FIELDS)[number];
@@ -29,6 +31,8 @@ const FIELD_LIMITS: Record<SellerProfileField, number> = {
   sellerSupportEmail: 254,
   sellerSupportPhone: 50,
   sellerWorkingHours: 300,
+  sellerRegion: 200,
+  sellerOkved: 600,
 };
 
 export function emptySellerProfile(): SellerProfileData {

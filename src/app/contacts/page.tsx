@@ -2,23 +2,27 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import type { Metadata } from "next";
 import ContactForm from "@/components/ContactForm";
-import { publicBusinessConfig } from "@/lib/publicConfig";
+import { getSellerProfile } from "@/lib/sellerProfile";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Контакты — hittabak",
-  description: "Свяжитесь с hittabak. Телефон, email, адрес офиса, форма обратной связи.",
+  description: "Свяжитесь с hittabak по электронной почте, в Telegram или через форму обратной связи.",
   alternates: { canonical: "https://hittabak.ru/contacts" },
   openGraph: {
     title: "Контакты — hittabak",
-    description: "Свяжитесь с hittabak. Телефон, email, адрес офиса, форма обратной связи.",
+    description: "Свяжитесь с hittabak по электронной почте, в Telegram или через форму обратной связи.",
     locale: "ru_RU",
     type: "website",
     url: "https://hittabak.ru/contacts",
   },
 };
 
-export default function ContactsPage() {
-  const { supportEmail, supportPhone } = publicBusinessConfig();
+export default async function ContactsPage() {
+  const seller = await getSellerProfile();
+  const supportEmail = seller.sellerSupportEmail || seller.sellerEmail || "info@hittabak.ru";
+  const workingHours = seller.sellerWorkingHours || "Приём заявок на сайте — круглосуточно. Связь менеджера: понедельник–пятница, 10:00–19:00 (МСК), кроме официальных праздничных дней.";
   return (
     <>
       <Header />
@@ -29,8 +33,8 @@ export default function ContactsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <div>
               <div className="space-y-6">
-                {supportPhone && <div className="bg-white rounded-xl border border-border p-5"><h3 className="text-sm font-bold text-text-dark mb-2">Телефон</h3><p>{supportPhone}</p></div>}
-                {supportEmail && <div className="bg-white rounded-xl border border-border p-5"><h3 className="text-sm font-bold text-text-dark mb-2">Email</h3><p>{supportEmail}</p></div>}
+                {supportEmail && <div className="bg-white rounded-xl border border-border p-5"><h3 className="text-sm font-bold text-text-dark mb-2">Email</h3><p><a className="text-primary hover:underline" href={`mailto:${supportEmail}`}>{supportEmail}</a></p></div>}
+                <div className="bg-white rounded-xl border border-border p-5"><h3 className="text-sm font-bold text-text-dark mb-2">Время работы менеджера</h3><p className="text-sm text-text-gray">{workingHours}</p></div>
 
                 <div className="bg-white rounded-xl border border-border p-5">
                   <h3 className="text-sm font-bold text-text-dark mb-2">Мессенджеры</h3>
