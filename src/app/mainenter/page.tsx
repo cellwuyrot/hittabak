@@ -133,12 +133,14 @@ interface SellerProfile {
   sellerSupportEmail: string;
   sellerSupportPhone: string;
   sellerWorkingHours: string;
+  sellerRegion: string;
+  sellerOkved: string;
 }
 
 const EMPTY_SELLER_PROFILE: SellerProfile = {
   sellerName: "", operatorName: "", sellerInn: "", sellerOgrn: "", sellerKpp: "",
   sellerLegalAddress: "", sellerPostalAddress: "", sellerEmail: "", sellerPhone: "",
-  sellerSupportEmail: "", sellerSupportPhone: "", sellerWorkingHours: "",
+  sellerSupportEmail: "", sellerSupportPhone: "", sellerWorkingHours: "", sellerRegion: "", sellerOkved: "",
 };
 
 export default function AdminPage() {
@@ -1530,17 +1532,17 @@ export default function AdminPage() {
                   ["sellerOgrn", "ОГРН / ОГРНИП", "13 или 15 цифр", "text"],
                   ["sellerKpp", "КПП", "9 цифр, если применимо", "text"],
                   ["sellerEmail", "Email продавца", "Публичный адрес электронной почты", "email"],
-                  ["sellerPhone", "Телефон продавца", "+7 ...", "tel"],
                   ["sellerSupportEmail", "Email для обращений", "Контакт по вопросам и персональным данным", "email"],
-                  ["sellerSupportPhone", "Телефон для обращений", "Контактный номер", "tel"],
-                  ["sellerWorkingHours", "Часы работы", "Например: Пн–Пт, 10:00–18:00", "text"],
+                  ["sellerWorkingHours", "Часы работы менеджера", "Заявки — круглосуточно; менеджер — Пн–Пт, 10:00–19:00 (МСК)", "text"],
+                  ["sellerRegion", "Регион", "Например: Московская область, г. Красногорск", "text"],
+                  ["sellerOkved", "Коды ОКВЭД", "Основной и дополнительные ОКВЭД", "text"],
                 ] as const).map(([field, label, placeholder, type]) => (
                   <label key={field} className="block">
                     <span className="block text-sm font-medium text-text-dark mb-1">{label}</span>
                     <input
                       type={type}
                       value={sellerProfile[field]}
-                      maxLength={{ sellerName: 300, operatorName: 300, sellerInn: 12, sellerOgrn: 15, sellerKpp: 9, sellerEmail: 254, sellerPhone: 50, sellerSupportEmail: 254, sellerSupportPhone: 50, sellerWorkingHours: 300 }[field]}
+                      maxLength={{ sellerName: 300, operatorName: 300, sellerInn: 12, sellerOgrn: 15, sellerKpp: 9, sellerEmail: 254, sellerSupportEmail: 254, sellerWorkingHours: 300, sellerRegion: 200, sellerOkved: 600 }[field]}
                       placeholder={placeholder}
                       onChange={(e) => setSellerProfile((prev) => ({ ...prev, [field]: e.target.value }))}
                       className="w-full border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-primary"
@@ -1556,6 +1558,7 @@ export default function AdminPage() {
                   <textarea rows={2} maxLength={1000} value={sellerProfile.sellerPostalAddress} onChange={(e) => setSellerProfile((prev) => ({ ...prev, sellerPostalAddress: e.target.value }))} className="w-full border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-primary" />
                 </label>
               </div>
+              <p className="text-xs text-text-gray mt-3">Телефонные контакты не публикуются. Поле телефона оставлено в структуре базы для обратной совместимости, но не выводится на сайте.</p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <button onClick={updateSellerProfile} disabled={savingSellerProfile} className="bg-primary hover:bg-primary-dark disabled:opacity-60 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg transition-colors font-medium">
                   {savingSellerProfile ? "Сохранение…" : "Сохранить данные продавца"}

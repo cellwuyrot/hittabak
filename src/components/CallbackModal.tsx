@@ -98,7 +98,7 @@ export default function CallbackModal() {
             ) : (
               <>
                 <h3 className="text-lg font-bold text-text-dark mb-1">Заказать звонок</h3>
-                <p className="text-sm text-text-gray mb-4">Оставьте номер и мы перезвоним в рабочее время (ПН-ПТ 09:00–18:00)</p>
+                <p className="text-sm text-text-gray mb-4">Оставьте номер и менеджер свяжется с вами в рабочее время (ПН–ПТ 10:00–19:00, МСК)</p>
                 {error && <p className="text-danger text-sm mb-3">{error}</p>}
                 <form onSubmit={handleSubmit} className="space-y-3">
                   <div>

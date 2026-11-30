@@ -13,6 +13,8 @@ export interface SellerProfile {
   sellerSupportEmail: string;
   sellerSupportPhone: string;
   sellerWorkingHours: string;
+  sellerRegion: string;
+  sellerOkved: string;
 }
 
 const EMPTY_PROFILE: SellerProfile = {
@@ -28,6 +30,8 @@ const EMPTY_PROFILE: SellerProfile = {
   sellerSupportEmail: "",
   sellerSupportPhone: "",
   sellerWorkingHours: "",
+  sellerRegion: "",
+  sellerOkved: "",
 };
 
 export async function getSellerProfile(): Promise<SellerProfile> {
@@ -48,13 +52,24 @@ export async function getSellerProfile(): Promise<SellerProfile> {
       sellerWorkingHours: true,
     },
   });
+  const businessDetails = await prisma.sellerProfileExtra.findUnique({
+    where: { id: "default" },
+    select: { sellerRegion: true, sellerOkved: true },
+  });
 
-  const profile = { ...EMPTY_PROFILE, ...settings };
+  const profile = { ...EMPTY_PROFILE, ...settings, ...businessDetails };
   return {
     ...profile,
-    sellerName: profile.sellerName || process.env.LEGAL_ENTITY_NAME?.trim() || "",
-    operatorName: profile.operatorName || profile.sellerName || process.env.LEGAL_ENTITY_NAME?.trim() || "",
-    sellerSupportEmail: profile.sellerSupportEmail || process.env.PUBLIC_SUPPORT_EMAIL?.trim() || "",
-    sellerSupportPhone: profile.sellerSupportPhone || process.env.PUBLIC_SUPPORT_PHONE?.trim() || "",
+    sellerName: profile.sellerName || "Индивидуальный предприниматель Ковалёв Денис Олегович",
+    operatorName: profile.operatorName || profile.sellerName || "Индивидуальный предприниматель Ковалёв Денис Олегович",
+    sellerInn: profile.sellerInn || "502487890935",
+    sellerOgrn: profile.sellerOgrn || "323502388379908",
+    sellerEmail: profile.sellerEmail || "info@hittabak.ru",
+    sellerSupportEmail: profile.sellerSupportEmail || profile.sellerEmail || "info@hittabak.ru",
+    sellerWorkingHours: profile.sellerWorkingHours || "Приём заявок на сайте — круглосуточно. Связь менеджера: понедельник–пятница, 10:00–19:00 (МСК), кроме официальных праздничных дней.",
+    sellerRegion: profile.sellerRegion || "Московская область, г. Красногорск",
+    sellerOkved: profile.sellerOkved || "Основной ОКВЭД: 47.26 — торговля розничная табачными изделиями в специализированных магазинах. Дополнительные ОКВЭД: 47.11 — розничная торговля в неспециализированных магазинах; 46.35 — оптовая торговля табачными изделиями.",
+    sellerPhone: "",
+    sellerSupportPhone: "",
   };
 }

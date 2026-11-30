@@ -36,6 +36,12 @@ model SellerProfile {
   sellerWorkingHours  String @default("")
 }
 
+model SellerProfileExtra {
+  id           String @id @default("default")
+  sellerRegion String @default("")
+  sellerOkved  String @default("")
+}
+
 model RateLimitBucket {
   id      String   @id
   count   Int      @default(0)
