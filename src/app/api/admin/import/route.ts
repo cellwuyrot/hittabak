@@ -454,8 +454,17 @@ export async function POST(request: Request) {
 
     try {
       if (existingId) {
+        // Every ID selected by the identity maps must still have a loaded record.
+        // Guard it explicitly so strict TypeScript does not treat the merged
+        // record as possibly undefined and so stale map entries fail safely.
+        if (!oldProduct) {
+          errors.push(`Строка ${index + 1}: найденный товар «${name}» отсутствует в текущем списке. Повторите импорт.`);
+          skipped++;
+          continue;
+        }
+
         await prisma.product.update({ where: { id: existingId }, data });
-        if (oldProduct && oldProduct.slug !== targetSlug) {
+        if (oldProduct.slug !== targetSlug) {
           await prisma.productSlugRedirect.updateMany({ where: { newSlug: oldProduct.slug }, data: { newSlug: targetSlug } });
           await prisma.productSlugRedirect.upsert({
             where: { oldSlug: oldProduct.slug },
@@ -466,7 +475,7 @@ export async function POST(request: Request) {
         }
         updated++;
         updatedIds.push(existingId);
-        const updatedRecord = { ...oldProduct, ...data, id: existingId, slug: targetSlug } as typeof oldProduct;
+        const updatedRecord = { ...oldProduct, ...data, id: existingId, slug: targetSlug } as NonNullable<typeof oldProduct>;
         existingById.set(existingId, updatedRecord);
         bySlug.set(normalizeIdentity(targetSlug), existingId);
         byName.set(normalizeIdentity(name), [...(byName.get(normalizeIdentity(name)) || []).filter((id) => id !== existingId), existingId]);
