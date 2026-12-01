@@ -14,7 +14,13 @@ interface WishlistProduct {
   price: number;
   oldPrice: number | null;
   image: string;
+  imageAlt?: string;
   inStock: number;
+  availabilityText?: string;
+  brand?: string;
+  country?: string;
+  flavorProfile?: string;
+  seoH1?: string;
   category: { slug: string };
 }
 
@@ -79,12 +85,17 @@ export default function WishlistPage() {
                 <ProductCard
                   key={item.id}
                   id={item.product.id}
-                  name={item.product.name}
+                  name={item.product.seoH1 || item.product.name}
                   slug={item.product.slug}
                   price={item.product.price}
                   oldPrice={item.product.oldPrice}
                   image={item.product.image}
+                  imageAlt={item.product.imageAlt}
                   inStock={item.product.inStock}
+                  availabilityText={item.product.availabilityText}
+                  brand={item.product.brand}
+                  country={item.product.country}
+                  flavorProfile={item.product.flavorProfile}
                   categorySlug={item.product.category?.slug || ""}
                 />
               ))}

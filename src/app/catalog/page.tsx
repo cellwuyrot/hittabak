@@ -45,8 +45,13 @@ async function CatalogContent({ searchParams }: { searchParams: Record<string, s
   if (search) {
     where.OR = [
       { name: { contains: search } },
+      { seoH1: { contains: search } },
       { description: { contains: search } },
       { brand: { contains: search } },
+      { country: { contains: search } },
+      { flavorProfile: { contains: search } },
+      { tags: { contains: search } },
+      { searchQueries: { contains: search } },
     ];
   }
   if (priceFrom !== undefined || priceTo !== undefined) {
@@ -153,12 +158,17 @@ async function CatalogContent({ searchParams }: { searchParams: Record<string, s
               <ProductCard
                 key={product.id}
                 id={product.id}
-                name={product.name}
+                name={product.seoH1 || product.name}
                 slug={product.slug}
                 price={product.price}
                 oldPrice={product.oldPrice}
                 image={product.image}
+                imageAlt={product.imageAlt}
                 inStock={product.inStock}
+                availabilityText={product.availabilityText}
+                brand={product.brand}
+                country={product.country}
+                flavorProfile={product.flavorProfile}
                 categorySlug={product.category.slug}
               />
             ))}

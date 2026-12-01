@@ -3,7 +3,7 @@ import Footer from "@/components/Footer";
 import Link from "next/link";
 import Image from "next/image";
 import { prisma } from "@/lib/prisma";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import AddToCartButton, { AddPackButton } from "@/components/AddToCartButton";
 import CompareButton from "@/components/CompareButton";
 import ProductGallery from "@/components/ProductGallery";
@@ -15,27 +15,47 @@ import ProductViewTracker from "@/components/ProductViewTracker";
 import RecentlyViewed from "@/components/RecentlyViewed";
 import type { Metadata } from "next";
 import { getCategoryHref, getCategoryPathNodes, loadAllCategories } from "@/lib/catalogCategories";
-
 import { serializeJsonLd } from "@/lib/serializeJsonLd";
+
 export const revalidate = 60;
 
 interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+const SITE_URL = "https://hittabak.ru";
+
+function absoluteImageUrl(image: string): string {
+  if (/^https?:\/\//i.test(image)) return image;
+  return `${SITE_URL}${image.startsWith("/") ? "" : "/"}${image}`;
+}
+
+function normalizeComparable(value: string): string {
+  return value.toLocaleLowerCase("ru-RU").replaceAll("ё", "е").replace(/\s+/g, " ").trim();
+}
+
+async function redirectIfOldSlug(slug: string): Promise<void> {
+  const savedRedirect = await prisma.productSlugRedirect.findUnique({ where: { oldSlug: slug } });
+  if (savedRedirect?.newSlug) redirect(`/product/${savedRedirect.newSlug}`);
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = await prisma.product.findFirst({
-    where: { slug },
-    include: { category: true },
-  });
-  if (!product) return {};
-  const title = product.metaTitle || `${product.name} — купить в hittabak`;
+  const product = await prisma.product.findFirst({ where: { slug }, include: { category: true } });
+  if (!product) {
+    await redirectIfOldSlug(slug);
+    return {};
+  }
+
+  const pageHeading = product.seoH1 || product.name;
+  const title = product.metaTitle || `${pageHeading} — купить в hittabak`;
   const description = product.metaDescription
-    || (product.description ? product.description.slice(0, 160) : `${product.name} по цене ${product.price} ₽. ${product.brand ? `Бренд: ${product.brand}.` : ""} Купить в интернет-магазине hittabak с доставкой.`);
-  const keywords = product.tags
-    ? product.tags
-    : [product.name, product.brand, product.category.name, "купить", "hittabak"].filter(Boolean).join(", ");
+    || (product.description ? product.description.slice(0, 160) : `${pageHeading} по цене ${product.price} ₽. ${product.brand ? `Бренд: ${product.brand}.` : ""} Купить в интернет-магазине hittabak с доставкой.`);
+  const keywords = [product.tags, product.searchQueries, product.name, product.brand, product.category.name, "купить", "hittabak"]
+    .filter(Boolean)
+    .join(", ");
+  const canonical = `${SITE_URL}/product/${slug}`;
+
   return {
     title,
     description,
@@ -45,10 +65,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       type: "website",
       locale: "ru_RU",
-      url: `https://hittabak.ru/product/${slug}`,
-      images: product.image ? [{ url: product.image }] : [],
+      url: canonical,
+      images: product.image ? [{ url: absoluteImageUrl(product.image), alt: product.imageAlt || pageHeading }] : [],
     },
-    alternates: { canonical: `https://hittabak.ru/product/${slug}` },
+    alternates: { canonical },
   };
 }
 
@@ -65,45 +85,87 @@ export default async function ProductPage({ params }: PageProps) {
       },
     },
   });
-  if (!product) notFound();
+  if (!product) {
+    await redirectIfOldSlug(slug);
+    notFound();
+  }
 
+  const pageHeading = product.seoH1 || product.name;
   const categoryTree = await loadAllCategories();
   const productCategoryPath = getCategoryPathNodes(product.categoryId, categoryTree);
   const productCategoryHref = getCategoryHref(product.categoryId, categoryTree);
 
-  const related = await prisma.product.findMany({
-    where: { categoryId: product.categoryId, id: { not: product.id } },
-    take: 4,
+  // Related products first favor the same taste/flavor from another country,
+  // then other products in the same category.
+  const relatedCandidates = await prisma.product.findMany({
+    where: {
+      id: { not: product.id },
+      OR: [
+        { categoryId: product.categoryId },
+        ...(product.flavorProfile && product.brand
+          ? [{ flavorProfile: product.flavorProfile, brand: product.brand }]
+          : []),
+      ],
+    },
+    take: 80,
     include: { category: true },
   });
+  const currentFlavor = normalizeComparable(product.flavorProfile || "");
+  const currentCountry = normalizeComparable(product.country || "");
+  const related = relatedCandidates
+    .map((candidate) => {
+      const sameFlavor = !!currentFlavor && normalizeComparable(candidate.flavorProfile || "") === currentFlavor;
+      const differentCountry = !!currentCountry && !!candidate.country && normalizeComparable(candidate.country) !== currentCountry;
+      const sameBrand = !!product.brand && normalizeComparable(candidate.brand) === normalizeComparable(product.brand);
+      const score = (sameFlavor && differentCountry ? 100 : 0) + (sameFlavor ? 50 : 0) + (sameBrand ? 10 : 0) + (candidate.categoryId === product.categoryId ? 5 : 0);
+      return { product: candidate, score };
+    })
+    .sort((a, b) => b.score - a.score || a.product.name.localeCompare(b.product.name, "ru"))
+    .slice(0, 4)
+    .map((item) => item.product);
 
   const avgRating = product.reviews.length > 0
     ? product.reviews.reduce((sum, r) => sum + r.rating, 0) / product.reviews.length
     : 0;
 
-  const images = [product.image, product.image2, product.image3, product.image4].filter(Boolean);
-
+  const images = [product.image, product.image2, product.image3, product.image4].filter(Boolean).map(absoluteImageUrl);
   const priceValidUntil = new Date();
   priceValidUntil.setFullYear(priceValidUntil.getFullYear() + 1);
+  const barcode = product.barcode.trim();
+  const gtinProperty = /^\d{8,14}$/.test(barcode) ? { gtin: barcode } : {};
+  const additionalProperties = [
+    ["Страна производства", product.country],
+    ["Вкусовой профиль", product.flavorProfile],
+    ["Крепость", product.strength],
+    ["Формат", product.productFormat],
+    ["Совместимость", product.compatibility],
+    ["Количество в упаковке", product.packSize ? `${product.packSize} шт.` : ""],
+  ].filter(([, value]) => !!value).map(([name, value]) => ({
+    "@type": "PropertyValue",
+    name,
+    value,
+  }));
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: product.name,
-    description: product.description || product.name,
+    name: pageHeading,
+    description: product.description || pageHeading,
     image: images.length > 0 ? images : undefined,
     brand: product.brand ? { "@type": "Brand", name: product.brand } : undefined,
     sku: product.code || product.id,
     mpn: product.code || undefined,
-    gtin13: product.barcode || undefined,
+    ...gtinProperty,
     color: product.color || undefined,
+    countryOfOrigin: product.country ? { "@type": "Country", name: product.country } : undefined,
     weight: product.weight ? { "@type": "QuantitativeValue", value: product.weight, unitCode: "KGM" } : undefined,
     category: product.category.name,
-    url: `https://hittabak.ru/product/${product.slug}`,
-    keywords: product.tags || undefined,
+    url: `${SITE_URL}/product/${product.slug}`,
+    keywords: [product.tags, product.searchQueries].filter(Boolean).join(", ") || undefined,
+    additionalProperty: additionalProperties.length ? additionalProperties : undefined,
     offers: {
       "@type": "Offer",
-      url: `https://hittabak.ru/product/${product.slug}`,
+      url: `${SITE_URL}/product/${product.slug}`,
       priceCurrency: "RUB",
       price: product.price,
       priceValidUntil: priceValidUntil.toISOString().split("T")[0],
@@ -120,10 +182,7 @@ export default async function ProductPage({ params }: PageProps) {
       },
       shippingDetails: {
         "@type": "OfferShippingDetails",
-        shippingDestination: {
-          "@type": "DefinedRegion",
-          addressCountry: "RU",
-        },
+        shippingDestination: { "@type": "DefinedRegion", addressCountry: "RU" },
         deliveryTime: {
           "@type": "ShippingDeliveryTime",
           handlingTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 3, unitCode: "DAY" },
@@ -150,15 +209,14 @@ export default async function ProductPage({ params }: PageProps) {
   };
 
   const breadcrumbItems = [
-    { name: "Главная", url: "https://hittabak.ru/" },
-    { name: "Каталог", url: "https://hittabak.ru/catalog" },
+    { name: "Главная", url: `${SITE_URL}/` },
+    { name: "Каталог", url: `${SITE_URL}/catalog` },
     ...productCategoryPath.map((category) => ({
       name: category.name,
-      url: `https://hittabak.ru${getCategoryHref(category.id, categoryTree)}`,
+      url: `${SITE_URL}${getCategoryHref(category.id, categoryTree)}`,
     })),
-    { name: product.name },
+    { name: pageHeading },
   ];
-
   const breadcrumbLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -166,7 +224,7 @@ export default async function ProductPage({ params }: PageProps) {
       "@type": "ListItem",
       position: i + 1,
       name: item.name,
-      ...("url" in item ? { item: item.url } : {}),
+      ...( "url" in item ? { item: item.url } : {}),
     })),
   };
 
@@ -176,10 +234,9 @@ export default async function ProductPage({ params }: PageProps) {
       <CategoryTracker categoryId={product.categoryId} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }} />
-      <ProductViewTracker id={product.id} name={product.name} slug={product.slug} price={product.price} image={product.image} />
+      <ProductViewTracker id={product.id} name={pageHeading} slug={product.slug} price={product.price} image={product.image} />
       <main className="flex-1 bg-bg-light">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
-          {/* Breadcrumbs */}
           <nav className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-text-gray mb-4 sm:mb-6 flex-wrap">
             <Link href="/" className="hover:text-primary">Главная</Link>
             <span>/</span>
@@ -191,74 +248,66 @@ export default async function ProductPage({ params }: PageProps) {
                 <span>/</span>
               </span>
             ))}
-            <span className="text-text-dark">{product.name}</span>
+            <span className="text-text-dark">{pageHeading}</span>
           </nav>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8">
-            {/* Image Gallery */}
             <ProductGallery
               images={[product.image, product.image2, product.image3, product.image4].filter(Boolean)}
-              name={product.name}
+              name={pageHeading}
+              imageAlt={product.imageAlt || pageHeading}
               discount={product.oldPrice ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100) : 0}
             />
 
-            {/* Info */}
             <div>
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-text-dark mb-3 sm:mb-4">{product.name}</h1>
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-text-dark mb-3 sm:mb-4">{pageHeading}</h1>
 
-              {/* Availability */}
               <div className="flex items-center gap-2 mb-4">
                 {product.inStock > 0 ? (
-                  <span className="text-success text-sm font-medium">В наличии ({product.inStock} шт.)</span>
+                  <span className="text-success text-sm font-medium">{product.availabilityText || `В наличии: ${product.inStock} шт.`}</span>
                 ) : (
                   <div className="space-y-2">
-                    <span className="text-danger text-sm font-medium block">Нет в наличии</span>
+                    <span className="text-danger text-sm font-medium block">{product.availabilityText || "Сейчас нет в наличии — оформите предзаказ, привезём под заказ"}</span>
                     <StockAlertButton productId={product.id} />
                   </div>
                 )}
               </div>
 
-              {/* Price */}
               <div className="mb-4 sm:mb-6">
                 <div className="flex items-baseline gap-2 sm:gap-3">
                   <span className="text-2xl sm:text-3xl font-bold text-primary">{product.price.toLocaleString("ru-RU")} ₽</span>
-                  {product.oldPrice && (
-                    <span className="text-sm sm:text-lg text-text-light line-through">{product.oldPrice.toLocaleString("ru-RU")} ₽</span>
-                  )}
+                  {product.oldPrice && <span className="text-sm sm:text-lg text-text-light line-through">{product.oldPrice.toLocaleString("ru-RU")} ₽</span>}
                 </div>
               </div>
 
-              {/* Details */}
               <div className="space-y-2 mb-4 sm:mb-6 text-xs sm:text-sm">
-                {product.brand && <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">Бренд:</span><span className="text-text-dark font-medium">{product.brand}</span></div>}
-                {product.productType && <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">Тип:</span><span className="text-text-dark font-medium">{product.productType}</span></div>}
-                {product.color && <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">Цвет:</span><span className="text-text-dark font-medium">{product.color}</span></div>}
-                {product.packSize && <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">В упаковке:</span><span className="text-text-dark font-medium">{product.packSize} шт.</span></div>}
-                {product.expirationDate && <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">Годен до:</span><span className="text-text-dark font-medium">{product.expirationDate}</span></div>}
-                <div className="flex gap-2"><span className="text-text-gray w-20 sm:w-28 flex-shrink-0">Категория:</span><Link href={productCategoryHref} className="text-primary hover:underline">{productCategoryPath.map((item) => item.name).join(" / ") || product.category.name}</Link></div>
+                {product.brand && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Бренд:</span><span className="text-text-dark font-medium">{product.brand}</span></div>}
+                {product.country && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Страна:</span><span className="text-text-dark font-medium">{product.country}</span></div>}
+                {product.flavorProfile && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Вкус:</span><span className="text-text-dark font-medium">{product.flavorProfile}</span></div>}
+                {product.strength && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Крепость:</span><span className="text-text-dark font-medium">{product.strength}</span></div>}
+                {product.productFormat && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Формат:</span><span className="text-text-dark font-medium">{product.productFormat}</span></div>}
+                {product.compatibility && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Совместимость:</span><span className="text-text-dark font-medium">{product.compatibility}</span></div>}
+                {product.productType && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Тип:</span><span className="text-text-dark font-medium">{product.productType}</span></div>}
+                {product.color && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Цвет:</span><span className="text-text-dark font-medium">{product.color}</span></div>}
+                {product.packSize && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">В упаковке:</span><span className="text-text-dark font-medium">{product.packSize} шт.</span></div>}
+                {product.code && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Артикул:</span><span className="text-text-dark font-medium">{product.code}</span></div>}
+                {product.barcode && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Штрихкод:</span><span className="text-text-dark font-medium">{product.barcode}</span></div>}
+                {product.weight != null && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Вес:</span><span className="text-text-dark font-medium">{product.weight} кг</span></div>}
+                {product.volume != null && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Объём:</span><span className="text-text-dark font-medium">{product.volume} м³</span></div>}
+                {product.expirationDate && <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Годен до:</span><span className="text-text-dark font-medium">{product.expirationDate}</span></div>}
+                <div className="flex gap-2"><span className="text-text-gray w-28 flex-shrink-0">Категория:</span><Link href={productCategoryHref} className="text-primary hover:underline">{productCategoryPath.map((item) => item.name).join(" / ") || product.category.name}</Link></div>
               </div>
 
-              {/* Actions */}
               <div className="space-y-2 mb-3">
                 <div className="flex flex-col sm:flex-row gap-3">
                   <AddToCartButton productId={product.id} inStock={product.inStock} />
-                  <CompareButton productId={product.id} productName={product.name} />
+                  <CompareButton productId={product.id} productName={pageHeading} />
                 </div>
-                {product.packSize && product.packSize > 1 && (
-                  <AddPackButton productId={product.id} inStock={product.inStock} packSize={product.packSize} price={product.price} />
-                )}
+                {product.packSize && product.packSize > 1 && <AddPackButton productId={product.id} inStock={product.inStock} packSize={product.packSize} price={product.price} />}
               </div>
 
-              {/* Quick order */}
-              {product.inStock > 0 && (
-                <div className="mb-4">
-                  <QuickOrderButton productId={product.id} productName={product.name} />
-                </div>
-              )}
+              {product.inStock > 0 && <div className="mb-4"><QuickOrderButton productId={product.id} productName={pageHeading} /></div>}
 
-
-
-              {/* Description */}
               {product.description && (
                 <div className="border-t border-border pt-6">
                   <h2 className="text-lg font-bold text-text-dark mb-3">Описание</h2>
@@ -268,7 +317,6 @@ export default async function ProductPage({ params }: PageProps) {
             </div>
           </div>
 
-          {/* Reviews */}
           <ProductReviews
             productId={product.id}
             reviews={product.reviews.map((r) => ({
@@ -281,22 +329,16 @@ export default async function ProductPage({ params }: PageProps) {
             avgRating={avgRating}
           />
 
-          {/* Related */}
           {related.length > 0 && (
             <div className="mt-12">
-              <h2 className="text-xl font-bold text-text-dark mb-4">Похожие товары</h2>
+              <h2 className="text-xl font-bold text-text-dark mb-4">Похожие вкусы и товары</h2>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {related.map((p) => (
-                  <Link key={p.id} href={`/product/${p.slug}`}
-                    className="bg-bg-white rounded-xl border border-border p-4 hover:shadow-lg transition-shadow">
+                  <Link key={p.id} href={`/product/${p.slug}`} className="bg-bg-white rounded-xl border border-border p-4 hover:shadow-lg transition-shadow">
                     <div className="relative aspect-square mb-3 bg-bg-light rounded-lg flex items-center justify-center overflow-hidden">
-                      {p.image ? (
-                        <Image src={p.image} alt={p.name} fill className="object-contain p-2" />
-                      ) : (
-                        <span className="text-text-light text-2xl">📦</span>
-                      )}
+                      {p.image ? <Image src={p.image} alt={p.imageAlt || p.seoH1 || p.name} fill className="object-contain p-2" /> : <span className="text-text-light text-2xl">📦</span>}
                     </div>
-                    <h3 className="text-sm font-medium text-text-dark line-clamp-2 mb-2">{p.name}</h3>
+                    <h3 className="text-sm font-medium text-text-dark line-clamp-2 mb-2">{p.seoH1 || p.name}</h3>
                     <span className="font-bold text-primary">{p.price.toLocaleString("ru-RU")} ₽</span>
                   </Link>
                 ))}
@@ -304,7 +346,6 @@ export default async function ProductPage({ params }: PageProps) {
             </div>
           )}
         </div>
-
         <RecentlyViewed />
       </main>
       <Footer />
