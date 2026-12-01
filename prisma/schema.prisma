@@ -77,6 +77,7 @@ model Product {
   image3      String         @default("")
   image4      String         @default("")
   inStock     Int            @default(0)
+  availabilityText String    @default("")
   brand       String         @default("")
   color       String         @default("")
   productType String         @default("")
@@ -90,6 +91,13 @@ model Product {
   tags            String         @default("")
   metaTitle       String         @default("")
   metaDescription String         @default("")
+  seoH1           String         @default("")
+  flavorProfile   String         @default("")
+  strength        String         @default("")
+  productFormat   String         @default("")
+  compatibility   String         @default("")
+  searchQueries   String         @default("")
+  imageAlt        String         @default("")
   isFeatured  Boolean        @default(false)
   categoryId  String
   category    Category       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
@@ -98,6 +106,15 @@ model Product {
   reviews     Review[]
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
+}
+
+model ProductSlugRedirect {
+  id        String   @id @default(uuid())
+  oldSlug   String   @unique
+  newSlug   String
+  createdAt DateTime @default(now())
+
+  @@index([newSlug])
 }
 
 model SliderImage {
@@ -275,15 +292,16 @@ model StockAlert {
 }
 
 model QuickOrder {
-  id        String   @id @default(uuid())
-  name      String
-  phone     String
-  email     String   @default("")
-  productId String
-  productName String @default("")
-  quantity  Int      @default(1)
-  status    String   @default("new")
-  createdAt DateTime @default(now())
+  id          String   @id @default(uuid())
+  name        String
+  phone       String
+  email       String   @default("")
+  productId   String
+  productName String   @default("")
+  quantity    Int      @default(1)
+  status      String   @default("new")
+  adminNote   String   @default("")
+  createdAt   DateTime @default(now())
 }
 
 model Inquiry {

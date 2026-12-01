@@ -55,6 +55,19 @@ interface Product {
   tags: string;
   metaTitle: string;
   metaDescription: string;
+  seoH1?: string;
+  country?: string;
+  flavorProfile?: string;
+  strength?: string;
+  productFormat?: string;
+  compatibility?: string;
+  searchQueries?: string;
+  imageAlt?: string;
+  availabilityText?: string;
+  barcode?: string;
+  code?: string;
+  weight?: number | null;
+  volume?: number | null;
 }
 
 interface ImportRow {
@@ -64,6 +77,12 @@ interface ImportRow {
   color: string;
   price: number;
   image: string;
+  country: string;
+  flavorProfile: string;
+  seoH1: string;
+  metaTitle: string;
+  slug: string;
+  inStock: string;
 }
 
 
@@ -167,8 +186,9 @@ export default function AdminPage() {
 
 
   const [prodForm, setProdForm] = useState({
-    name: "", description: "", price: "", oldPrice: "", image: "", image2: "", image3: "", image4: "",
+    name: "", slug: "", description: "", price: "", oldPrice: "", image: "", image2: "", image3: "", image4: "",
     inStock: "0", packSize: "", expirationDate: "", brand: "", color: "", productType: "", categoryId: "", isFeatured: false, tags: "", metaTitle: "", metaDescription: "",
+    country: "", barcode: "", code: "", weight: "", volume: "", seoH1: "", flavorProfile: "", strength: "", productFormat: "", compatibility: "", searchQueries: "", imageAlt: "", availabilityText: "",
   });
   const [editingProd, setEditingProd] = useState<Product | null>(null);
   const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
@@ -201,6 +221,7 @@ export default function AdminPage() {
   const [importSample, setImportSample] = useState<Record<string, string>[]>([]);
   const [importRawRows, setImportRawRows] = useState<Record<string, string>[]>([]);
   const [importStep, setImportStep] = useState<"idle" | "mapping" | "preview">("idle");
+  const [replaceEmptyFields, setReplaceEmptyFields] = useState(false);
 
   const [bulkImgLoading, setBulkImgLoading] = useState(false);
   const [bulkImgStatus, setBulkImgStatus] = useState("");
@@ -303,7 +324,7 @@ export default function AdminPage() {
     const method = editingProd ? "PUT" : "POST";
     const body = editingProd ? { id: editingProd.id, ...prodForm } : prodForm;
     await fetch("/api/admin/products", { method, headers: hdrs(), body: JSON.stringify(body) });
-    setProdForm({ name: "", description: "", price: "", oldPrice: "", image: "", image2: "", image3: "", image4: "", inStock: "0", packSize: "", expirationDate: "", brand: "", color: "", productType: "", categoryId: "", isFeatured: false, tags: "", metaTitle: "", metaDescription: "" });
+    setProdForm({ name: "", slug: "", description: "", price: "", oldPrice: "", image: "", image2: "", image3: "", image4: "", inStock: "0", packSize: "", expirationDate: "", brand: "", color: "", productType: "", categoryId: "", isFeatured: false, tags: "", metaTitle: "", metaDescription: "", country: "", barcode: "", code: "", weight: "", volume: "", seoH1: "", flavorProfile: "", strength: "", productFormat: "", compatibility: "", searchQueries: "", imageAlt: "", availabilityText: "" });
     setEditingProd(null); fetchData();
   };
 
@@ -506,28 +527,40 @@ export default function AdminPage() {
 
 
 
-  // Target fields for column mapping (simplified for new format)
+  // Target fields are aligned with the supplied SEO-product workbook and remain backward-compatible.
   const targetFields: { value: string; label: string }[] = [
     { value: "", label: "— Пропустить —" },
-    { value: "section", label: "Раздел (категория)" },
+    { value: "section", label: "Раздел (старый формат)" },
+    { value: "categoryName", label: "Категория" },
     { value: "name", label: "Название товара" },
-    { value: "color", label: "Цвет" },
+    { value: "seoH1", label: "H1 карточки" },
+    { value: "metaTitle", label: "SEO Title" },
+    { value: "metaDescription", label: "Meta description" },
+    { value: "description", label: "Описание товара" },
+    { value: "country", label: "Страна производства" },
+    { value: "flavorProfile", label: "Вкусовой профиль" },
+    { value: "strength", label: "Крепость" },
+    { value: "productFormat", label: "Формат" },
+    { value: "compatibility", label: "Совместимость" },
+    { value: "tags", label: "SEO-теги" },
+    { value: "searchQueries", label: "Поисковые запросы" },
+    { value: "imageAlt", label: "Alt главного изображения" },
+    { value: "slug", label: "Slug (URL)" },
+    { value: "brand", label: "Бренд" },
     { value: "price", label: "Цена (₽)" },
     { value: "oldPrice", label: "Старая цена" },
-    { value: "image", label: "Файл изображения" },
-    { value: "description", label: "Описание" },
-    { value: "brand", label: "Бренд" },
-    { value: "country", label: "Страна" },
+    { value: "availabilityText", label: "Текст наличия (информационный)" },
+    { value: "schemaInstructions", label: "Schema.org (формируется автоматически)" },
+    { value: "inStock", label: "Остаток, шт." },
+    { value: "color", label: "Цвет" },
+    { value: "productType", label: "Тип/Вид" },
     { value: "barcode", label: "Штрихкод" },
     { value: "code", label: "Код/Артикул" },
-    { value: "productType", label: "Тип/Вид" },
-    { value: "inStock", label: "В наличии" },
-    { value: "packSize", label: "Кол-во в упаковке" },
     { value: "weight", label: "Вес (кг)" },
     { value: "volume", label: "Объём (м³)" },
-    { value: "tags", label: "Теги / ключевые слова" },
-    { value: "metaTitle", label: "SEO Заголовок" },
-    { value: "metaDescription", label: "SEO Описание" },
+    { value: "image", label: "Изображение" },
+    { value: "packSize", label: "Количество в упаковке" },
+    { value: "expirationDate", label: "Годен до" },
   ];
 
   // Import — step 1: upload file to server for fast parsing
@@ -588,11 +621,17 @@ export default function AdminPage() {
       }
       return {
         index: i,
-        section: mapped.section || "",
+        section: mapped.section || mapped.categoryName || "",
         name: mapped.name || "",
         color: mapped.color || "",
-        price: mapped.price ? Number(mapped.price) : 0,
+        price: mapped.price ? Number(String(mapped.price).replace(/[\s₽]/g, "").replace(/,/g, ".")) : 0,
         image: mapped.image || "",
+        country: mapped.country || "",
+        flavorProfile: mapped.flavorProfile || "",
+        seoH1: mapped.seoH1 || "",
+        metaTitle: mapped.metaTitle || "",
+        slug: mapped.slug || "",
+        inStock: mapped.inStock || "—",
       };
     });
     setImportPreview(preview);
@@ -623,7 +662,7 @@ export default function AdminPage() {
     const res = await fetch("/api/admin/import", {
       method: "POST",
       headers: { ...hdrs() },
-      body: JSON.stringify({ products }),
+      body: JSON.stringify({ products, replaceEmptyFields }),
     });
     const text = await res.text();
     let data;
@@ -653,6 +692,7 @@ export default function AdminPage() {
     setImportSample([]);
     setImportRawRows([]);
     setImportStep("idle");
+    setReplaceEmptyFields(false);
     setImportStatus("");
   };
 
@@ -971,8 +1011,7 @@ export default function AdminPage() {
             <div className="bg-bg-white rounded-xl border border-border p-5">
               <h2 className="font-bold text-text-dark mb-3">Импорт товаров</h2>
               <p className="text-sm text-text-gray mb-3">
-                Загрузите XLSX файл с колонками: №, Раздел, Название товара, Цвет, Цена (₽), Файл изображения.
-                Раздел — существующая категория. Для новой структуры сначала создайте тип → бренд → модель → цвет в разделе «Категории».
+                Загрузите Excel/CSV по SEO-структуре: H1, SEO Title, Meta description, описание, страна, вкус, крепость, формат, совместимость, теги, запросы, alt, slug, цена и остаток. Старый формат тоже поддерживается. Строки с совпадающими slug, артикулом, штрихкодом или исходным названием обновят существующие товары, не создавая дубликаты.
               </p>
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
                 <label className="inline-flex items-center gap-2 bg-primary hover:bg-primary-dark text-white text-sm px-4 py-2 rounded-lg cursor-pointer transition-colors">
@@ -986,6 +1025,12 @@ export default function AdminPage() {
                 {importLoading && <span className="text-sm text-text-gray">Загрузка...</span>}
                 {importStatus && <span className={`text-sm ${importStatus.startsWith("Ошибка") ? "text-danger" : "text-success"}`}>{importStatus}</span>}
               </div>
+              {importStep !== "idle" && (
+                <label className="mt-3 flex items-start gap-2 text-xs text-text-gray">
+                  <input type="checkbox" checked={replaceEmptyFields} onChange={(e) => setReplaceEmptyFields(e.target.checked)} className="mt-0.5" />
+                  <span><strong>Полная замена:</strong> очищать поля товара, если соответствующие колонки в таблице пустые. По умолчанию пустые ячейки не стирают существующие данные, например штрихкоды и фотографии.</span>
+                </label>
+              )}
 
               {/* Step 1: Column mapping */}
               {importStep === "mapping" && importHeaders.length > 0 && (
@@ -1072,11 +1117,12 @@ export default function AdminPage() {
                           <th className="px-2 py-2 text-left">
                             <input type="checkbox" checked={importSelected.size === importPreview.length} onChange={toggleImportAll} />
                           </th>
-                          <th className="px-2 py-2 text-left">Раздел</th>
-                          <th className="px-2 py-2 text-left">Название товара</th>
-                          <th className="px-2 py-2 text-left">Цвет</th>
-                          <th className="px-2 py-2 text-right">Цена (₽)</th>
-                          <th className="px-2 py-2 text-left">Файл изображения</th>
+                          <th className="px-2 py-2 text-left">Категория</th>
+                          <th className="px-2 py-2 text-left">Название / H1</th>
+                          <th className="px-2 py-2 text-left">Страна / вкус</th>
+                          <th className="px-2 py-2 text-left">Slug</th>
+                          <th className="px-2 py-2 text-right">Цена</th>
+                          <th className="px-2 py-2 text-right">Остаток</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1090,10 +1136,11 @@ export default function AdminPage() {
                               <input type="checkbox" checked={importSelected.has(row.index)} onChange={() => toggleImportRow(row.index)} />
                             </td>
                             <td className="px-2 py-1.5">{row.section || "—"}</td>
-                            <td className="px-2 py-1.5 max-w-[200px] truncate" title={row.name}>{row.name || "—"}</td>
-                            <td className="px-2 py-1.5">{row.color || "—"}</td>
-                            <td className="px-2 py-1.5 text-right">{row.price || "—"}</td>
-                            <td className="px-2 py-1.5 max-w-[150px] truncate" title={row.image}>{row.image || "—"}</td>
+                            <td className="px-2 py-1.5 max-w-[260px]" title={row.seoH1 || row.name}><div className="truncate">{row.seoH1 || row.name}</div><div className="text-[10px] text-text-gray truncate">{row.metaTitle}</div></td>
+                            <td className="px-2 py-1.5 max-w-[180px]"><div>{row.country || "—"}</div><div className="text-[10px] text-text-gray truncate">{row.flavorProfile}</div></td>
+                            <td className="px-2 py-1.5 max-w-[180px] truncate" title={row.slug}>{row.slug || "—"}</td>
+                            <td className="px-2 py-1.5 text-right">{row.price.toLocaleString("ru-RU")}</td>
+                            <td className="px-2 py-1.5 text-right">{row.inStock}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1161,6 +1208,11 @@ export default function AdminPage() {
               <form onSubmit={saveProduct} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 <input type="text" placeholder="Название *" value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} required
                   className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <div>
+                  <input type="text" placeholder="Slug (URL страницы)" value={prodForm.slug} onChange={(e) => setProdForm({ ...prodForm, slug: e.target.value })}
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                  <p className="mt-1 text-[11px] text-text-gray">При изменении URL старый адрес перенаправляется на новый.</p>
+                </div>
                 <input type="number" placeholder="Цена *" value={prodForm.price} onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })} required
                   className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
                 <input type="number" placeholder="Старая цена" value={prodForm.oldPrice} onChange={(e) => setProdForm({ ...prodForm, oldPrice: e.target.value })}
@@ -1223,6 +1275,24 @@ export default function AdminPage() {
                   className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
                 <input type="text" placeholder="Тип товара" value={prodForm.productType} onChange={(e) => setProdForm({ ...prodForm, productType: e.target.value })}
                   className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <input type="text" placeholder="Страна производства" value={prodForm.country} onChange={(e) => setProdForm({ ...prodForm, country: e.target.value })}
+                  className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <input type="text" placeholder="Вкусовой профиль" value={prodForm.flavorProfile} onChange={(e) => setProdForm({ ...prodForm, flavorProfile: e.target.value })}
+                  className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <input type="text" placeholder="Крепость" value={prodForm.strength} onChange={(e) => setProdForm({ ...prodForm, strength: e.target.value })}
+                  className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <input type="text" placeholder="Формат" value={prodForm.productFormat} onChange={(e) => setProdForm({ ...prodForm, productFormat: e.target.value })}
+                  className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <input type="text" placeholder="Совместимость" value={prodForm.compatibility} onChange={(e) => setProdForm({ ...prodForm, compatibility: e.target.value })}
+                  className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <input type="text" placeholder="Штрихкод (GTIN/EAN)" value={prodForm.barcode} onChange={(e) => setProdForm({ ...prodForm, barcode: e.target.value })}
+                  className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <input type="text" placeholder="Код / артикул (SKU)" value={prodForm.code} onChange={(e) => setProdForm({ ...prodForm, code: e.target.value })}
+                  className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <input type="number" step="0.001" min="0" placeholder="Вес, кг" value={prodForm.weight} onChange={(e) => setProdForm({ ...prodForm, weight: e.target.value })}
+                  className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                <input type="number" step="0.000001" min="0" placeholder="Объём, м³" value={prodForm.volume} onChange={(e) => setProdForm({ ...prodForm, volume: e.target.value })}
+                  className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
                 <select value={prodForm.categoryId} onChange={(e) => setProdForm({ ...prodForm, categoryId: e.target.value })} required
                   className="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary">
                   <option value="">Выберите категорию *</option>
@@ -1246,6 +1316,24 @@ export default function AdminPage() {
                   <p className="text-xs text-text-gray mt-1">Мета-теги для поисковиков. Не видны клиентам на сайте.</p>
                 </div>
                 <div className="md:col-span-2 lg:col-span-3">
+                  <input type="text" placeholder="H1 карточки товара" value={prodForm.seoH1} onChange={(e) => setProdForm({ ...prodForm, seoH1: e.target.value })}
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                  <p className="text-xs text-text-gray mt-1">Заголовок внутри страницы. Может отличаться от SEO Title.</p>
+                </div>
+                <div className="md:col-span-2 lg:col-span-3">
+                  <input type="text" placeholder="Alt-текст главного изображения" value={prodForm.imageAlt} onChange={(e) => setProdForm({ ...prodForm, imageAlt: e.target.value })}
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                </div>
+                <div className="md:col-span-2 lg:col-span-3">
+                  <input type="text" placeholder="Текст наличия для карточки и сниппета" value={prodForm.availabilityText} onChange={(e) => setProdForm({ ...prodForm, availabilityText: e.target.value })}
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                  <p className="text-xs text-text-gray mt-1">Показывается посетителю; техническое наличие Offer в Schema.org всегда рассчитывается из числового остатка.</p>
+                </div>
+                <div className="md:col-span-2 lg:col-span-3">
+                  <input type="text" placeholder="Поисковые запросы (через |)" value={prodForm.searchQueries} onChange={(e) => setProdForm({ ...prodForm, searchQueries: e.target.value })}
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                </div>
+                <div className="md:col-span-2 lg:col-span-3">
                   <input type="text" placeholder="SEO заголовок (meta title)" value={prodForm.metaTitle} onChange={(e) => setProdForm({ ...prodForm, metaTitle: e.target.value })}
                     className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
                   <p className="text-xs text-text-gray mt-1">Заголовок страницы для поисковиков. Если пусто — используется название товара.</p>
@@ -1257,7 +1345,7 @@ export default function AdminPage() {
                 </div>
                 <div className="md:col-span-2 lg:col-span-3 flex items-center gap-4">
                   <button type="submit" className="bg-primary hover:bg-primary-dark text-white text-sm px-6 py-2 rounded-lg">{editingProd ? "Сохранить" : "Добавить"}</button>
-                  {editingProd && <button type="button" onClick={() => { setEditingProd(null); setProdForm({ name: "", description: "", price: "", oldPrice: "", image: "", image2: "", image3: "", image4: "", inStock: "0", packSize: "", expirationDate: "", brand: "", color: "", productType: "", categoryId: "", isFeatured: false, tags: "", metaTitle: "", metaDescription: "" }); }} className="px-4 bg-bg-light text-text-gray text-sm py-2 rounded-lg">Отмена</button>}
+                  {editingProd && <button type="button" onClick={() => { setEditingProd(null); setProdForm({ name: "", slug: "", description: "", price: "", oldPrice: "", image: "", image2: "", image3: "", image4: "", inStock: "0", packSize: "", expirationDate: "", brand: "", color: "", productType: "", categoryId: "", isFeatured: false, tags: "", metaTitle: "", metaDescription: "", country: "", barcode: "", code: "", weight: "", volume: "", seoH1: "", flavorProfile: "", strength: "", productFormat: "", compatibility: "", searchQueries: "", imageAlt: "", availabilityText: "" }); }} className="px-4 bg-bg-light text-text-gray text-sm py-2 rounded-lg">Отмена</button>}
                   <label className="flex items-center gap-2 text-sm cursor-pointer ml-auto border border-yellow-300 bg-yellow-50 rounded-lg px-3 py-2">
                     <input type="checkbox" checked={prodForm.isFeatured} onChange={(e) => setProdForm({ ...prodForm, isFeatured: e.target.checked })} className="accent-yellow-500 w-4 h-4" />
                     <svg className="w-4 h-4 text-yellow-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
@@ -1365,7 +1453,7 @@ export default function AdminPage() {
                             <button onClick={() => searchProduct(prod.name)} className="text-accent hover:underline mr-2" title="Поиск в интернете">
                               <svg className="w-4 h-4 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                             </button>
-                            <button onClick={() => { setEditingProd(prod); setProdForm({ name: prod.name, description: prod.description, price: String(prod.price), oldPrice: prod.oldPrice ? String(prod.oldPrice) : "", image: prod.image, image2: prod.image2 || "", image3: prod.image3 || "", image4: prod.image4 || "", inStock: String(prod.inStock), packSize: prod.packSize ? String(prod.packSize) : "", expirationDate: prod.expirationDate || "", brand: prod.brand, color: prod.color, productType: prod.productType, categoryId: prod.categoryId, isFeatured: prod.isFeatured || false, tags: prod.tags || "", metaTitle: prod.metaTitle || "", metaDescription: prod.metaDescription || "" }); }} className="text-primary hover:underline mr-2">Изменить</button>
+                            <button onClick={() => { setEditingProd(prod); setProdForm({ name: prod.name, slug: prod.slug || "", description: prod.description, price: String(prod.price), oldPrice: prod.oldPrice ? String(prod.oldPrice) : "", image: prod.image, image2: prod.image2 || "", image3: prod.image3 || "", image4: prod.image4 || "", inStock: String(prod.inStock), packSize: prod.packSize ? String(prod.packSize) : "", expirationDate: prod.expirationDate || "", brand: prod.brand, color: prod.color, productType: prod.productType, categoryId: prod.categoryId, isFeatured: prod.isFeatured || false, tags: prod.tags || "", metaTitle: prod.metaTitle || "", metaDescription: prod.metaDescription || "", country: prod.country || "", barcode: prod.barcode || "", code: prod.code || "", weight: prod.weight == null ? "" : String(prod.weight), volume: prod.volume == null ? "" : String(prod.volume), seoH1: prod.seoH1 || "", flavorProfile: prod.flavorProfile || "", strength: prod.strength || "", productFormat: prod.productFormat || "", compatibility: prod.compatibility || "", searchQueries: prod.searchQueries || "", imageAlt: prod.imageAlt || "", availabilityText: prod.availabilityText || "" }); }} className="text-primary hover:underline mr-2">Изменить</button>
                             <button onClick={() => deleteProduct(prod.id)} className="text-danger hover:underline">Удалить</button>
                           </td>
                         </tr>
@@ -1850,7 +1938,7 @@ function InquiriesPanel({ token }: { token: string }) {
       const checkoutInquiries = await inquiryRes.json() as Omit<InquiryItem, "source">[];
       const quickOrders = await quickOrderRes.json() as {
         id: string; name: string; email?: string; phone: string; productId: string;
-        productName: string; quantity: number; status: string; createdAt: string;
+        productName: string; quantity: number; adminNote?: string; status: string; createdAt: string;
       }[];
       const combined: InquiryItem[] = [
         ...checkoutInquiries.map((item) => ({ ...item, source: "checkout" as const })),
@@ -1862,7 +1950,7 @@ function InquiriesPanel({ token }: { token: string }) {
           phone: item.phone,
           items: JSON.stringify([{ productName: item.productName || `Товар (${item.productId})`, quantity: item.quantity || 1, price: 0, isPack: false }]),
           comment: "",
-          adminNote: "",
+          adminNote: item.adminNote || "",
           preferredContact: "phone",
           deliveryMethod: "",
           address: "",
@@ -1899,31 +1987,33 @@ function InquiriesPanel({ token }: { token: string }) {
     await loadInquiries();
   };
 
+  const noteKeyFor = (inquiry: InquiryItem) => `${inquiry.source}:${inquiry.id}`;
+
   const saveAdminNote = async (inquiry: InquiryItem) => {
-    if (inquiry.source !== "checkout") return;
-    const adminNote = noteDrafts[inquiry.id] ?? inquiry.adminNote ?? "";
-    setSavingNote(inquiry.id);
-    setNoteMessage((current) => ({ ...current, [inquiry.id]: "" }));
-    const res = await fetch("/api/admin/inquiries", {
+    const noteKey = noteKeyFor(inquiry);
+    const adminNote = noteDrafts[noteKey] ?? inquiry.adminNote ?? "";
+    setSavingNote(noteKey);
+    setNoteMessage((current) => ({ ...current, [noteKey]: "" }));
+    const res = await fetch(apiFor(inquiry.source), {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ id: inquiry.id, adminNote }),
     });
     setSavingNote(null);
     if (!res.ok) {
-      setNoteMessage((current) => ({ ...current, [inquiry.id]: "Не удалось сохранить" }));
+      setNoteMessage((current) => ({ ...current, [noteKey]: "Не удалось сохранить" }));
       return;
     }
-    const updated = await res.json();
+    const updated = await res.json() as { adminNote?: string };
     setInquiries((current) => current.map((item) => (
-      item.id === inquiry.id && item.source === "checkout" ? { ...item, adminNote: updated.adminNote || "" } : item
+      item.id === inquiry.id && item.source === inquiry.source ? { ...item, adminNote: updated.adminNote || "" } : item
     )));
     setNoteDrafts((current) => {
       const next = { ...current };
-      delete next[inquiry.id];
+      delete next[noteKey];
       return next;
     });
-    setNoteMessage((current) => ({ ...current, [inquiry.id]: "Сохранено" }));
+    setNoteMessage((current) => ({ ...current, [noteKey]: "Сохранено" }));
   };
 
   const deleteInquiry = async (inquiry: InquiryItem) => {
@@ -2026,33 +2116,32 @@ function InquiriesPanel({ token }: { token: string }) {
                     </div>
                   )}
                   {inq.comment && !isExpanded && <p className="mt-2 text-sm italic text-text-gray">Комментарий клиента: {inq.comment}</p>}
-                  {inq.source === "checkout" && (
-                    <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <label htmlFor={`inquiry-admin-note-${inq.id}`} className="text-xs font-semibold text-amber-900">Заметка администратора</label>
-                        <span className="text-xs text-amber-700">{noteMessage[inq.id] || "Клиенту не видна"}</span>
-                      </div>
-                      <div className="flex items-end gap-2">
-                        <textarea
-                          id={`inquiry-admin-note-${inq.id}`}
-                          value={noteDrafts[inq.id] ?? inq.adminNote ?? ""}
-                          onChange={(event) => {
-                            setNoteDrafts((current) => ({ ...current, [inq.id]: event.target.value }));
-                            setNoteMessage((current) => ({ ...current, [inq.id]: "" }));
-                          }}
-                          onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") void saveAdminNote(inq); }}
-                          maxLength={5000} rows={2}
-                          placeholder="Например: связаться после 18:00"
-                          className="min-h-16 flex-1 resize-y rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-text-dark focus:border-amber-500 focus:outline-none"
-                        />
-                        <button type="button" onClick={() => void saveAdminNote(inq)}
-                          disabled={savingNote === inq.id || (noteDrafts[inq.id] ?? inq.adminNote ?? "") === (inq.adminNote ?? "")}
-                          className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50">
-                          {savingNote === inq.id ? "..." : "Сохранить"}
-                        </button>
-                      </div>
+                  <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label htmlFor={`admin-note-${inq.source}-${inq.id}`} className="text-xs font-semibold text-amber-900">Заметка администратора</label>
+                      <span className="text-xs text-amber-700">{noteMessage[noteKeyFor(inq)] || "Клиенту не видна"}</span>
                     </div>
-                  )}
+                    <div className="flex items-end gap-2">
+                      <textarea
+                        id={`admin-note-${inq.source}-${inq.id}`}
+                        value={noteDrafts[noteKeyFor(inq)] ?? inq.adminNote ?? ""}
+                        onChange={(event) => {
+                          const noteKey = noteKeyFor(inq);
+                          setNoteDrafts((current) => ({ ...current, [noteKey]: event.target.value }));
+                          setNoteMessage((current) => ({ ...current, [noteKey]: "" }));
+                        }}
+                        onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") void saveAdminNote(inq); }}
+                        maxLength={5000} rows={2}
+                        placeholder="Например: связаться после 18:00"
+                        className="min-h-16 flex-1 resize-y rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-text-dark focus:border-amber-500 focus:outline-none"
+                      />
+                      <button type="button" onClick={() => void saveAdminNote(inq)}
+                        disabled={savingNote === noteKeyFor(inq) || (noteDrafts[noteKeyFor(inq)] ?? inq.adminNote ?? "") === (inq.adminNote ?? "")}
+                        className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50">
+                        {savingNote === noteKeyFor(inq) ? "..." : "Сохранить"}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               );
             })}

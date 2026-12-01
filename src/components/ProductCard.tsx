@@ -13,7 +13,12 @@ interface ProductCardProps {
   price: number;
   oldPrice?: number | null;
   image: string;
+  imageAlt?: string;
   inStock: number;
+  availabilityText?: string;
+  brand?: string;
+  country?: string;
+  flavorProfile?: string;
   categorySlug: string;
   rating?: number;
   reviewCount?: number;
@@ -28,7 +33,12 @@ export default function ProductCard({
   price,
   oldPrice,
   image,
+  imageAlt,
   inStock,
+  availabilityText,
+  brand,
+  country,
+  flavorProfile,
   rating,
   reviewCount,
   isNew,
@@ -111,7 +121,7 @@ export default function ProductCard({
         <Link href={`/product/${slug}`} className="block">
           <div className="relative aspect-square mb-2 sm:mb-3 bg-bg-light rounded-lg flex items-center justify-center overflow-hidden">
             {image ? (
-              <Image src={image} alt={name} fill className="object-contain p-2 transition-transform duration-400 group-hover:scale-110" />
+              <Image src={image} alt={imageAlt || name} fill className="object-contain p-2 transition-transform duration-400 group-hover:scale-110" />
             ) : (
               <div className="flex flex-col items-center justify-center text-text-light">
                 <svg className="w-10 h-10 sm:w-12 sm:h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -158,6 +168,12 @@ export default function ProductCard({
       <Link href={`/product/${slug}`} className="block">
         <h3 className="text-xs sm:text-sm font-medium text-text-dark leading-tight mb-1 sm:mb-1.5 line-clamp-2 min-h-[2rem] sm:min-h-[2.5rem] hover:text-primary transition-colors overflow-hidden">{name}</h3>
       </Link>
+      {(brand || country) && (
+        <p className="mb-1 text-[10px] sm:text-xs text-text-gray line-clamp-1">
+          {[brand, country].filter(Boolean).join(" · ")}
+        </p>
+      )}
+      {flavorProfile && <p className="mb-1.5 text-[10px] sm:text-xs text-text-gray line-clamp-2">{flavorProfile}</p>}
 
       {/* Star rating */}
       {stars > 0 && (
@@ -181,10 +197,10 @@ export default function ProductCard({
             <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-success" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
             </svg>
-            <span className="text-xs text-success">В наличии</span>
+            <span className="text-xs text-success">{availabilityText || "В наличии"}</span>
           </>
         ) : (
-          <span className="text-xs text-danger">Нет в наличии</span>
+          <span className="text-xs text-danger line-clamp-2">{availabilityText || "Нет в наличии"}</span>
         )}
       </div>
 
