@@ -28,7 +28,7 @@ export default async function HomePage() {
     prisma.news.findMany({
       take: 4,
       where: { published: true },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
     }),
   ]);
 
@@ -307,6 +307,9 @@ export default async function HomePage() {
                 const desc = isBlock ? item.subtitle : item.excerpt;
                 const image = isBlock ? item.image : item.image;
                 const link = isBlock ? (item.buttonLink || "/news") : `/news/${item.slug}`;
+                const publishedAt = !isBlock && "publishedAt" in item
+                  ? item.publishedAt || item.createdAt
+                  : null;
 
                 return (
                   <Link
@@ -333,6 +336,11 @@ export default async function HomePage() {
                       <h3 className="text-sm font-semibold text-text-dark line-clamp-2 group-hover:text-accent transition-colors">
                         {title}
                       </h3>
+                      {publishedAt && (
+                        <time className="text-[11px] text-text-gray mt-1 block" dateTime={publishedAt.toISOString()}>
+                          {publishedAt.toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "Europe/Moscow" })}
+                        </time>
+                      )}
                       {desc && (
                         <p className="text-xs text-text-gray mt-2 line-clamp-2">{desc}</p>
                       )}

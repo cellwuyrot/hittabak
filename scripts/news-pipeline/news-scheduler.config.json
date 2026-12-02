@@ -1,0 +1,19 @@
+{
+  "timeZone": "Europe/Moscow",
+  "agentScript": "news-agent.mjs",
+  "runIfMissedToday": true,
+  "maxAttemptsPerJobPerDay": 2,
+  "retryDelayMinutes": 10,
+  "jobs": [
+    {
+      "name": "generate-draft",
+      "time": "13:30",
+      "args": ["--draft"]
+    },
+    {
+      "name": "publish-approved",
+      "time": "16:00",
+      "args": ["--publish-approved"]
+    }
+  ]
+}

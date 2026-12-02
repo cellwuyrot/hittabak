@@ -1,8 +1,8 @@
 const ALLOWED_TAGS = new Set([
   "p", "br", "hr", "strong", "b", "em", "i", "u", "ul", "ol", "li",
-  "h2", "h3", "h4", "blockquote", "a", "code", "pre",
+  "h2", "h3", "h4", "blockquote", "a", "code", "pre", "img",
 ]);
-const VOID_TAGS = new Set(["br", "hr"]);
+const VOID_TAGS = new Set(["br", "hr", "img"]);
 const ENTITY_REPLACEMENTS: Record<string, string> = {
   colon: ":",
   tab: "\t",
@@ -46,9 +46,23 @@ function safeHref(rawHref: string): string | null {
   return null;
 }
 
+function safeImageSource(rawSource: string): string | null {
+  const decoded = decodeUrlEntities(rawSource).replace(/[\u0000-\u0020\u007f]+/g, "").trim();
+  if (!decoded || decoded.includes("\\")) return null;
+  if (decoded.startsWith("/") && !decoded.startsWith("//")) return decoded;
+
+  try {
+    const parsed = new URL(decoded);
+    if (parsed.protocol === "https:" && !parsed.username && !parsed.password) return parsed.href;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /**
  * Server-side allowlist sanitizer for the small HTML subset used by editorial fields.
- * It intentionally removes every attribute except a validated link href.
+ * It intentionally removes every attribute except validated link and image URLs.
  */
 export function sanitizeRichText(input: string | null | undefined): string {
   if (!input) return "";
@@ -83,6 +97,17 @@ export function sanitizeRichText(input: string | null | undefined): string {
       for (let cursor = stack.length - 1; cursor >= index; cursor--) {
         output.push(`</${stack[cursor]}>`);
         stack.pop();
+      }
+      continue;
+    }
+
+    if (tag === "img") {
+      const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(token);
+      const altMatch = /\balt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(token);
+      const src = srcMatch ? safeImageSource(srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? "") : null;
+      if (src) {
+        const alt = escapeAttribute(altMatch ? altMatch[1] ?? altMatch[2] ?? altMatch[3] ?? "" : "");
+        output.push(`<img src="${escapeAttribute(src)}" alt="${alt}" loading="lazy" decoding="async">`);
       }
       continue;
     }

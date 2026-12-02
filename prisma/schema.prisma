@@ -195,16 +195,27 @@ model OrderItem {
 }
 
 model News {
-  id        String   @id @default(uuid())
-  title     String
-  slug      String   @unique
-  excerpt   String   @default("")
-  content   String   @default("")
-  image     String   @default("")
-  type      String   @default("article")
-  published Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id               String   @id @default(uuid())
+  title            String
+  slug             String   @unique
+  excerpt          String   @default("")
+  content          String   @default("")
+  image            String   @default("")
+  type             String   @default("article")
+  published        Boolean  @default(false)
+  workflowStatus   String   @default("draft")
+  scheduledAt      DateTime?
+  publishedAt      DateTime?
+  seoTitle         String   @default("")
+  metaDescription  String   @default("")
+  scenario         String   @default("")
+  sourceUrls       String   @default("")
+  automationKey    String?  @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([published, publishedAt])
+  @@index([workflowStatus, scheduledAt])
 }
 
 model SitePage {

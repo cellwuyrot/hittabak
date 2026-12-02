@@ -16,7 +16,13 @@
     "catalog:migrate": "tsx prisma/migrate-catalog-hierarchy.ts",
     "test:security": "node scripts/run-security-tests.cjs",
     "reviews:ai-report": "tsx scripts/report-ai-reviews.ts",
-    "test:ci-harness": "node --test --test-concurrency=1 tests/ci/runner-isolation.test.cjs"
+    "test:ci-harness": "node --test --test-concurrency=1 tests/ci/runner-isolation.test.cjs",
+    "news:validate": "node scripts/news-pipeline/news-agent.mjs --validate",
+    "news:draft": "node scripts/news-pipeline/news-agent.mjs --draft",
+    "news:draft:preview": "node scripts/news-pipeline/news-agent.mjs --draft --dry-run",
+    "news:publish-approved": "node scripts/news-pipeline/news-agent.mjs --publish-approved",
+    "news:scheduler:status": "node scripts/news-pipeline/news-scheduler.mjs --status",
+    "news:scheduler:stop": "node scripts/news-pipeline/news-scheduler.mjs --stop"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
