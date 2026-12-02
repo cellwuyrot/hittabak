@@ -11,7 +11,7 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Новости — hittabak",
-  description: "Новости hittabak: новые поставки, специальные предложения для оптовых и розничных покупателей. Статьи о товарах и обновления ассортимента.",
+  description: "Актуальные новости магазина hittabak, полезные статьи о товарах, совместимости, уходе и ассортименте.",
   openGraph: {
     title: "Новости — hittabak",
     description: "Новости и обновления магазина hittabak",
@@ -31,7 +31,7 @@ export default async function NewsPage(props: { searchParams: Promise<{ type?: s
       published: true,
       ...(typeFilter && typeFilter !== "all" ? { type: typeFilter } : {}),
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
   });
 
   const typeLabels: Record<string, string> = { delivery: "Поставка", article: "Статья" };
@@ -66,7 +66,7 @@ export default async function NewsPage(props: { searchParams: Promise<{ type?: s
                     </div>
                     <h2 className="text-base sm:text-lg font-bold text-text-dark mb-1">{item.title}</h2>
                     {item.excerpt && <p className="text-sm text-text-gray mb-1 line-clamp-2">{item.excerpt}</p>}
-                    <p className="text-xs sm:text-sm text-text-gray">{new Date(item.createdAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" })}</p>
+                    <p className="text-xs sm:text-sm text-text-gray">{new Date(item.publishedAt || item.createdAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Moscow" })}</p>
                   </div>
                 </div>
               </Link>

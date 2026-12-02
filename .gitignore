@@ -60,3 +60,10 @@ yarn-error.log*
 /tests/.ci-build-*.db-journal
 /tests/.ci-build-*.db-shm
 /tests/.ci-build-*.db-wal
+
+# Local AI news agent runtime data
+/scripts/news-pipeline/.env
+/scripts/news-pipeline/*.log
+/scripts/news-pipeline/*.pid
+/scripts/news-pipeline/*-state.json
+/scripts/news-pipeline/out/

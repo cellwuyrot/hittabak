@@ -95,7 +95,39 @@ interface NewsItem {
   image: string;
   type: string;
   published: boolean;
+  workflowStatus: string;
+  scheduledAt: string | null;
+  publishedAt: string | null;
+  seoTitle: string;
+  metaDescription: string;
+  scenario: string;
+  sourceUrls: string;
   createdAt: string;
+}
+
+const EMPTY_NEWS_FORM = {
+  title: "",
+  excerpt: "",
+  content: "",
+  image: "",
+  type: "article",
+  published: false,
+  seoTitle: "",
+  metaDescription: "",
+  scenario: "",
+  sourceUrls: "",
+};
+
+function sourceUrlsToText(value: string | null | undefined): string {
+  if (!value) return "";
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string").join("\n")
+      : value;
+  } catch {
+    return value;
+  }
 }
 
 interface HomeBlock {
@@ -209,7 +241,7 @@ export default function AdminPage() {
 
 
 
-  const [newsForm, setNewsForm] = useState({ title: "", excerpt: "", content: "", image: "", type: "article", published: false });
+  const [newsForm, setNewsForm] = useState(EMPTY_NEWS_FORM);
   const [editingNews, setEditingNews] = useState<NewsItem | null>(null);
 
   const [importStatus, setImportStatus] = useState("");
@@ -791,9 +823,43 @@ export default function AdminPage() {
     e.preventDefault();
     const method = editingNews ? "PUT" : "POST";
     const body = editingNews ? { id: editingNews.id, ...newsForm } : newsForm;
-    await fetch("/api/admin/news", { method, headers: hdrs(), body: JSON.stringify(body) });
-    setNewsForm({ title: "", excerpt: "", content: "", image: "", type: "article", published: false });
+    const response = await fetch("/api/admin/news", { method, headers: hdrs(), body: JSON.stringify(body) });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      alert(data.error || "Не удалось сохранить новость");
+      return;
+    }
+    setNewsForm({ ...EMPTY_NEWS_FORM });
     setEditingNews(null); fetchData();
+  };
+
+  const approveNews = async (id: string) => {
+    const response = await fetch("/api/admin/news", {
+      method: "PATCH",
+      headers: hdrs(),
+      body: JSON.stringify({ id, action: "approve" }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      alert(data.error || "Не удалось одобрить публикацию");
+      return;
+    }
+    alert(`Одобрено. Публикация запланирована на ${new Date(data.scheduledAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} МСК.`);
+    fetchData();
+  };
+
+  const returnNewsToDraft = async (id: string) => {
+    const response = await fetch("/api/admin/news", {
+      method: "PATCH",
+      headers: hdrs(),
+      body: JSON.stringify({ id, action: "return-to-draft" }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      alert(data.error || "Не удалось вернуть новость в черновики");
+      return;
+    }
+    fetchData();
   };
 
   const deleteNews = async (id: string) => {
@@ -1545,16 +1611,36 @@ export default function AdminPage() {
                     className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" rows={2} />
                 </div>
                 <div>
+                  <label className="text-xs text-text-gray mb-1 block">SEO-заголовок</label>
+                  <input type="text" maxLength={90} placeholder="Если пусто, используется заголовок статьи" value={newsForm.seoTitle} onChange={(e) => setNewsForm({ ...newsForm, seoTitle: e.target.value })}
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
+                </div>
+                <div>
+                  <label className="text-xs text-text-gray mb-1 block">Meta description</label>
+                  <textarea maxLength={200} placeholder="Краткое описание страницы для поиска и соцсетей" value={newsForm.metaDescription} onChange={(e) => setNewsForm({ ...newsForm, metaDescription: e.target.value })}
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" rows={2} />
+                </div>
+                <div>
                   <label className="text-xs text-text-gray mb-1 block">Полный текст</label>
                   <textarea placeholder="Полный текст новости..." value={newsForm.content} onChange={(e) => setNewsForm({ ...newsForm, content: e.target.value })}
-                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" rows={8} />
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" rows={14} />
+                </div>
+                <div>
+                  <label className="text-xs text-text-gray mb-1 block">Сценарий статьи</label>
+                  <textarea placeholder="Интент, логика разделов, тезисы и пункты для проверки" value={newsForm.scenario} onChange={(e) => setNewsForm({ ...newsForm, scenario: e.target.value })}
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" rows={5} />
+                </div>
+                <div>
+                  <label className="text-xs text-text-gray mb-1 block">Источники (HTTPS, по одному на строку)</label>
+                  <textarea placeholder="https://..." value={newsForm.sourceUrls} onChange={(e) => setNewsForm({ ...newsForm, sourceUrls: e.target.value })}
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" rows={3} />
                 </div>
                 <label className="flex items-center gap-2 text-sm text-text-gray">
                   <input type="checkbox" checked={newsForm.published} onChange={(e) => setNewsForm({ ...newsForm, published: e.target.checked })} className="accent-primary" /> Опубликовать
                 </label>
                 <div className="flex gap-2">
                   <button type="submit" className="flex-1 bg-primary hover:bg-primary-dark text-white text-sm py-2 rounded-lg">{editingNews ? "Сохранить" : "Создать"}</button>
-                  {editingNews && <button type="button" onClick={() => { setEditingNews(null); setNewsForm({ title: "", excerpt: "", content: "", image: "", type: "article", published: false }); }} className="px-4 bg-bg-light text-text-gray text-sm py-2 rounded-lg">Отмена</button>}
+                  {editingNews && <button type="button" onClick={() => { setEditingNews(null); setNewsForm({ ...EMPTY_NEWS_FORM }); }} className="px-4 bg-bg-light text-text-gray text-sm py-2 rounded-lg">Отмена</button>}
                 </div>
               </form>
             </div>
@@ -1567,13 +1653,35 @@ export default function AdminPage() {
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-text-dark truncate">{item.title}</p>
                         <div className="flex items-center gap-2 text-xs text-text-gray">
-                          <span>{new Date(item.createdAt).toLocaleDateString("ru-RU")}</span>
+                          <span>{new Date(item.publishedAt || item.createdAt).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" })}</span>
                           <span className="bg-primary/10 text-primary px-1.5 py-0.5 rounded">{item.type === "delivery" ? "Поставка" : "Статья"}</span>
-                          <span className={item.published ? "text-success" : "text-danger"}>{item.published ? "Опубликовано" : "Черновик"}</span>
+                          <span className={item.published ? "text-success" : item.workflowStatus === "approved" ? "text-primary" : "text-danger"}>
+                            {item.published ? "Опубликовано" : item.workflowStatus === "approved" ? `Одобрено · ${item.scheduledAt ? new Date(item.scheduledAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) + " МСК" : "ожидает 16:00 МСК"}` : "Черновик"}
+                          </span>
                         </div>
                       </div>
                       <div className="flex gap-2 flex-shrink-0 ml-4">
-                        <button onClick={() => { setEditingNews(item); setNewsForm({ title: item.title, excerpt: item.excerpt || "", content: item.content, image: item.image, type: item.type || "article", published: item.published }); }} className="text-primary hover:underline text-sm">Изменить</button>
+                        {!item.published && item.workflowStatus !== "approved" && (
+                          <button onClick={() => approveNews(item.id)} className="text-success hover:underline text-sm">Одобрить на 16:00</button>
+                        )}
+                        {!item.published && item.workflowStatus === "approved" && (
+                          <button onClick={() => returnNewsToDraft(item.id)} className="text-text-gray hover:underline text-sm">Вернуть в черновик</button>
+                        )}
+                        <button onClick={() => {
+                          setEditingNews(item);
+                          setNewsForm({
+                            title: item.title,
+                            excerpt: item.excerpt || "",
+                            content: item.content,
+                            image: item.image,
+                            type: item.type || "article",
+                            published: item.published,
+                            seoTitle: item.seoTitle || "",
+                            metaDescription: item.metaDescription || "",
+                            scenario: item.scenario || "",
+                            sourceUrls: sourceUrlsToText(item.sourceUrls),
+                          });
+                        }} className="text-primary hover:underline text-sm">Изменить</button>
                         <button onClick={() => deleteNews(item.id)} className="text-danger hover:underline text-sm">Удалить</button>
                       </div>
                     </div>
