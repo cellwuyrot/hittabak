@@ -9,18 +9,33 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "Новости — hittabak",
-  description: "Актуальные новости магазина hittabak, полезные статьи о товарах, совместимости, уходе и ассортименте.",
-  openGraph: {
-    title: "Новости — hittabak",
-    description: "Новости и обновления магазина hittabak",
-    locale: "ru_RU",
-    type: "website",
-    url: "https://hittabak.ru/news",
-  },
-  alternates: { canonical: "https://hittabak.ru/news" },
-};
+const NEWS_TITLE = "Новости — hittabak";
+const NEWS_DESCRIPTION = "Актуальные новости магазина hittabak, полезные статьи о товарах, совместимости, уходе и ассортименте.";
+
+export async function generateMetadata(props: { searchParams: Promise<{ type?: string }> }): Promise<Metadata> {
+  const searchParams = await props.searchParams;
+  const hasTypeFilter = Boolean(searchParams.type && searchParams.type !== "all");
+
+  return {
+    title: NEWS_TITLE,
+    description: NEWS_DESCRIPTION,
+    ...(hasTypeFilter
+      ? {
+          robots: { index: false, follow: true },
+          alternates: { canonical: null },
+        }
+      : {
+          openGraph: {
+            title: NEWS_TITLE,
+            description: "Новости и обновления магазина hittabak",
+            locale: "ru_RU",
+            type: "website",
+            url: "https://hittabak.ru/news",
+          },
+          alternates: { canonical: "https://hittabak.ru/news" },
+        }),
+  };
+}
 
 export default async function NewsPage(props: { searchParams: Promise<{ type?: string }> }) {
   const searchParams = await props.searchParams;

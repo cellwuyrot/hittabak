@@ -39,11 +39,6 @@ export default async function HomePage() {
     "@type": "WebSite",
     name: "hittabak",
     url: process.env.NEXT_PUBLIC_BASE_URL || "https://hittabak.ru",
-    potentialAction: {
-      "@type": "SearchAction",
-      target: `${process.env.NEXT_PUBLIC_BASE_URL || "https://hittabak.ru"}/catalog?search={search_term_string}`,
-      "query-input": "required name=search_term_string",
-    },
   };
 
   function getImageSrc(image: string) {

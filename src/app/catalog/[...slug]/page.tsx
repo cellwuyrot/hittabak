@@ -6,22 +6,35 @@ import CatalogFilters from "@/components/CatalogFilters";
 import Pagination, { PER_PAGE } from "@/components/Pagination";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import { getCategoryHref, getDescendantIds, loadAllCategories } from "@/lib/catalogCategories";
+import { findUniqueCategoryBySlug, getCatalogSeoPolicy, getLegacyCategoryRedirectPath } from "@/lib/catalogSeo";
 
 
 import { serializeJsonLd } from "@/lib/serializeJsonLd";
 export const revalidate = 60;
 
-async function resolveCategory(slugSegments: string[]) {
+async function resolveCategory(
+  slugSegments: string[],
+  searchParams: Record<string, string | undefined> = {},
+) {
   const categories = await loadAllCategories();
   const path = [];
   let parentId: string | null = null;
   for (const slug of slugSegments) {
     const category = categories.find((item) => item.slug === slug && item.parentId === parentId);
-    if (!category) return null;
+    if (!category) {
+      const legacyCategory = findUniqueCategoryBySlug(slugSegments.at(-1), categories);
+      if (legacyCategory) {
+        const canonicalPath = getCategoryHref(legacyCategory.id, categories);
+        if (canonicalPath !== `/catalog/${slugSegments.join("/")}`) {
+          permanentRedirect(getLegacyCategoryRedirectPath(canonicalPath, searchParams));
+        }
+      }
+      return null;
+    }
     path.push(category);
     parentId = category.id;
   }
@@ -31,21 +44,30 @@ async function resolveCategory(slugSegments: string[]) {
   return { category, categories, path, children };
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const resolved = await resolveCategory(slug);
+  const resolvedSearchParams = await searchParams;
+  const resolved = await resolveCategory(slug, resolvedSearchParams);
   if (!resolved) return {};
   const { category, categories } = resolved;
   const fullCategory = await prisma.category.findUnique({ where: { id: category.id } });
   if (!fullCategory) return {};
-  const canonicalPath = getCategoryHref(category.id, categories);
+  const categoryCanonicalPath = getCategoryHref(category.id, categories);
   const title = fullCategory.metaTitle || `${category.name} — купить в hittabak`;
   const description = fullCategory.metaDescription || `Купить ${category.name} в магазине hittabak. Широкий ассортимент, выгодные цены, доставка по Москве и МО.`;
+  const seoPolicy = getCatalogSeoPolicy(categoryCanonicalPath, resolvedSearchParams);
   return {
     title,
     description,
-    openGraph: { title, description, locale: "ru_RU", type: "website", url: `https://hittabak.ru${canonicalPath}` },
-    alternates: { canonical: `https://hittabak.ru${canonicalPath}` },
+    ...(seoPolicy.noindex ? { robots: { index: false, follow: true } } : {}),
+    openGraph: {
+      title,
+      description,
+      locale: "ru_RU",
+      type: "website",
+      url: `https://hittabak.ru${seoPolicy.canonicalPath || categoryCanonicalPath}`,
+    },
+    alternates: { canonical: seoPolicy.canonicalPath ? `https://hittabak.ru${seoPolicy.canonicalPath}` : null },
   };
 }
 
@@ -61,7 +83,7 @@ async function CategoryContent({
   slugSegments: string[];
   searchParams: Record<string, string | undefined>;
 }) {
-  const resolved = await resolveCategory(slugSegments);
+  const resolved = await resolveCategory(slugSegments, searchParams);
   if (!resolved) notFound();
   const { category, categories, path, children } = resolved;
   const fullCategory = await prisma.category.findUnique({ where: { id: category.id } });
@@ -133,6 +155,9 @@ async function CategoryContent({
       select: { brand: true, productType: true, color: true, price: true },
     }),
   ]);
+
+  const totalPages = Math.ceil(totalCount / PER_PAGE);
+  if (page > Math.max(1, totalPages)) notFound();
 
   const products = sort === "name"
     ? [...rawProducts].sort((a, b) => a.name.localeCompare(b.name, "ru"))
