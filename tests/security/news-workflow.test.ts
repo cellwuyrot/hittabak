@@ -54,7 +54,8 @@ test("editor approval schedules at the next 16:00 Moscow slot and prevents a sec
 test("automation endpoint stores only an idempotent draft", async () => {
   const previous = process.env.NEWS_AUTOMATION_TOKEN;
   const automationKey = `test:${Date.now()}`;
-  let createdNewsId: string | null = null;
+  const racingKey = `race:${Date.now()}`;
+  const createdNewsIds: string[] = [];
   process.env.NEWS_AUTOMATION_TOKEN = token;
   const content = `<h2>Раздел первый</h2>${"<p>Тестовый текст статьи с достаточным содержанием для проверки формы черновика.</p>".repeat(18)}`;
   const request = () => new Request("https://hittabak.ru/api/automation/news", {
@@ -77,7 +78,7 @@ test("automation endpoint stores only an idempotent draft", async () => {
     const first = await automationNewsPost(request());
     assert.equal(first.status, 201);
     const firstPayload = await first.json();
-    createdNewsId = firstPayload.news.id;
+    createdNewsIds.push(firstPayload.news.id);
     assert.equal(firstPayload.news.published, false);
     assert.equal(firstPayload.news.workflowStatus, "draft");
     assert.deepEqual(JSON.parse(firstPayload.news.sourceUrls), ["https://example.test/source"]);
@@ -88,8 +89,26 @@ test("automation endpoint stores only an idempotent draft", async () => {
     assert.equal(secondPayload.reused, true);
     assert.equal(secondPayload.news.id, firstPayload.news.id);
 
+    const racingRequest = () => new Request("https://hittabak.ru/api/automation/news", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "create-draft",
+        automationKey: racingKey,
+        title: "Параллельный тест уникального черновика",
+        content,
+      }),
+    });
+    const raceResponses = await Promise.all([
+      automationNewsPost(racingRequest()),
+      automationNewsPost(racingRequest()),
+    ]);
+    assert.deepEqual(raceResponses.map((response) => response.status).sort(), [200, 201]);
+    const racePayloads = await Promise.all(raceResponses.map((response) => response.json()));
+    assert.equal(racePayloads[0].news.id, racePayloads[1].news.id);
+    createdNewsIds.push(racePayloads[0].news.id);
   } finally {
-    if (createdNewsId) await prisma.news.deleteMany({ where: { id: createdNewsId } });
+    if (createdNewsIds.length) await prisma.news.deleteMany({ where: { id: { in: createdNewsIds } } });
     if (previous === undefined) delete process.env.NEWS_AUTOMATION_TOKEN;
     else process.env.NEWS_AUTOMATION_TOKEN = previous;
   }
