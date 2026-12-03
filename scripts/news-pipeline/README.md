@@ -1,6 +1,6 @@
 # Hittabak: AI-assisted news pipeline
 
-Pipeline runs local Qwen in two stages: **planner creates an article scenario → writer creates a draft → a human reviews it → approved draft is published at 16:00 Europe/Moscow**.
+Pipeline runs local Qwen in three editorial passes: **planner creates a scenario → writer creates a draft → reviewer checks claims and style → a human approves it → approved draft is published at 16:00 Europe/Moscow**.
 
 The first stage is not a free-form article prompt. It chooses a search intent, reader question, opening, section-by-section narrative, internal-link plan, FAQ questions, source list and claims that need verification. The writer then follows that scenario. The scenario, source URLs, SEO title and description are kept with the draft for review in the admin panel.
 
@@ -13,7 +13,7 @@ The first stage is not a free-form article prompt. It chooses a search intent, r
 
 If an editor approves after 16:00, the admin action schedules it for the next day at 16:00. If there is no approved article, nothing is published. Re-running the draft job for the same date is idempotent.
 
-The local computer must be on, connected to the site and running the Qwen server. If a run is missed, the scheduler performs a catch-up run on startup and records it in its log/state. If a job fails, it retries once after 10 minutes (two attempts per job per Moscow date); a successful run is not repeated that day.
+The local computer must be on, connected to the site and running the Qwen server. The sample agent settings use an OpenAI-compatible endpoint at `http://127.0.0.1:11434/v1`; change it if Qwen is running in another container or on another host. If a run is missed, the scheduler performs a catch-up run on startup and records it in its log/state. If a job fails, it retries once after 10 minutes (two attempts per job per Moscow date); a successful run is not repeated that day.
 
 ## Setup
 
@@ -61,10 +61,15 @@ The local computer must be on, connected to the site and running the Qwen server
 
 ## Configuration
 
-- `news-agent.config.json` — article length, narrative structure, model defaults and topic suggestions.
+- `news-agent.config.json` — article length and structure, model defaults, topic suggestions, duplicate lookback and editorial warning thresholds.
 - `news-scheduler.config.json` — time zone, the two daily jobs, and retry limits.
+- `news-catalog.mjs` — maps the selected product to its exact card image.
+- `news-policy.mjs` — shared topic-duplicate and readability checks, covered by regression tests.
 - `NEWS_AGENT_SOURCE_ALLOWLIST` on the site — optional comma-separated list of approved HTTPS sources. The agent fetches only URLs from this allowlist, refuses redirects and sends short text excerpts to local Qwen. With no sources configured, the draft is still created but receives an explicit fact-check warning.
-- Internal links and cover images must come from the live catalog/context endpoint. The model cannot invent product URLs or select arbitrary images.
+- Internal links and cover images must come from the live catalog/context endpoint. The API provides each in-stock product's primary image; the agent sets the selected product's image as the draft cover and stops with a clear error if that image is missing.
+- The authenticated agent context includes recent published articles plus active automation drafts and their compact topic metadata. The planner checks up to the configured history window; deterministic title/topic/keyword checks reject obvious repeats before a draft is saved.
+- Product rotation state is committed only after the site accepts the draft. A dry run does not consume a product. The database's unique `automationKey` remains the final idempotency guard for concurrent same-day runs.
+- The HTML sanitizer on the server remains the final content-safety boundary. The agent additionally flags long paragraphs, long sentences and repeated sentences for editor review; those warnings do not replace human approval.
 
 The editor remains responsible for confirming legal, health, compatibility, price and stock statements before approval. Do not treat generated source summaries as legal or medical review.
 

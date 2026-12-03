@@ -10,16 +10,6 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   compress: true,
-  redirects: async () => [
-    {
-      // A malformed legacy URL included the hostname as a path segment.
-      // Move it back to the real catalog route; the catalog route then resolves
-      // the final category slug to its current canonical hierarchy.
-      source: "/hittabak.ru/catalog/:path*",
-      destination: "/catalog/:path*",
-      permanent: true,
-    },
-  ],
   headers: async () => [
     {
       source: "/(.*)",

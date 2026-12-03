@@ -33,6 +33,38 @@ function imageValue(value: unknown): string {
   }
 }
 
+function parseScenarioSummary(value: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const scenario = parsed as Record<string, unknown>;
+    const product = scenario.selectedProduct;
+    const selectedProduct = product && typeof product === "object" && !Array.isArray(product)
+      ? product as Record<string, unknown>
+      : null;
+    return {
+      ...(typeof scenario.topic === "string" ? { topic: scenario.topic.slice(0, 240) } : {}),
+      ...(typeof scenario.focusKeyword === "string" ? { focusKeyword: scenario.focusKeyword.slice(0, 160) } : {}),
+      ...(typeof scenario.readerQuestion === "string" ? { readerQuestion: scenario.readerQuestion.slice(0, 240) } : {}),
+      ...(selectedProduct
+        ? {
+          selectedProduct: {
+            ...(typeof selectedProduct.name === "string" ? { name: selectedProduct.name.slice(0, 180) } : {}),
+            ...(typeof selectedProduct.slug === "string" ? { slug: selectedProduct.slug.slice(0, 180) } : {}),
+          },
+        }
+        : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error
+    && (error as { code?: unknown }).code === "P2002");
+}
+
 async function createUniqueSlug(title: string): Promise<string> {
   const base = slugify(title).slice(0, 180) || `news-${Date.now()}`;
   let slug = base;
@@ -70,10 +102,24 @@ export async function GET(request: Request) {
       },
     }),
     prisma.news.findMany({
-      where: { published: true },
-      orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-      take: 30,
-      select: { title: true, slug: true, excerpt: true, publishedAt: true },
+      where: {
+        OR: [
+          { published: true },
+          { published: false, workflowStatus: { in: ["draft", "approved"] }, automationKey: { not: null } },
+        ],
+      },
+      orderBy: [{ createdAt: "desc" }],
+      take: 240,
+      select: {
+        title: true,
+        slug: true,
+        excerpt: true,
+        scenario: true,
+        published: true,
+        workflowStatus: true,
+        createdAt: true,
+        publishedAt: true,
+      },
     }),
   ]);
 
@@ -88,7 +134,7 @@ export async function GET(request: Request) {
     ...products.map((product) => ({
       label: product.name,
       href: `/product/${product.slug}`,
-      image: product.image,
+      image: imageValue(product.image),
     })),
   ];
 
@@ -108,10 +154,20 @@ export async function GET(request: Request) {
       flavorProfile: product.flavorProfile,
       strength: product.strength,
       productFormat: product.productFormat,
+      image: imageValue(product.image),
       updatedAt: product.updatedAt,
       category: product.category.name,
     })),
-    recentNews,
+    recentNews: recentNews.map((news) => ({
+      title: news.title,
+      slug: news.slug,
+      excerpt: news.excerpt,
+      published: news.published,
+      workflowStatus: news.workflowStatus,
+      createdAt: news.createdAt.toISOString(),
+      ...(news.publishedAt ? { publishedAt: news.publishedAt.toISOString() } : {}),
+      ...parseScenarioSummary(news.scenario),
+    })),
     trustedSources: parseNewsSourceUrls(process.env.NEWS_AGENT_SOURCE_ALLOWLIST ?? ""),
   }, { headers: { "Cache-Control": "no-store" } });
 }
@@ -191,24 +247,37 @@ export async function POST(request: Request) {
   const scenario = typeof scenarioValue === "string"
     ? scenarioValue.slice(0, 16000)
     : JSON.stringify(scenarioValue ?? {}).slice(0, 16000);
-  const news = await prisma.news.create({
-    data: {
-      title,
-      slug: await createUniqueSlug(title),
-      excerpt,
-      content: sanitizeRichText(content),
-      image: imageValue(body.image),
-      type: "article",
-      published: false,
-      workflowStatus: "draft",
-      publishedAt: null,
-      scheduledAt: null,
-      seoTitle: text(body.seoTitle, 90),
-      metaDescription: text(body.metaDescription, 200),
-      scenario,
-      sourceUrls: JSON.stringify(parseNewsSourceUrls(body.sourceUrls)),
-      automationKey,
-    },
-  });
-  return Response.json({ news, reused: false }, { status: 201 });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const news = await prisma.news.create({
+        data: {
+          title,
+          slug: await createUniqueSlug(title),
+          excerpt,
+          content: sanitizeRichText(content),
+          image: imageValue(body.image),
+          type: "article",
+          published: false,
+          workflowStatus: "draft",
+          publishedAt: null,
+          scheduledAt: null,
+          seoTitle: text(body.seoTitle, 90),
+          metaDescription: text(body.metaDescription, 200),
+          scenario,
+          sourceUrls: JSON.stringify(parseNewsSourceUrls(body.sourceUrls)),
+          automationKey,
+        },
+      });
+      return Response.json({ news, reused: false }, { status: 201 });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        // Concurrent attempts can pass the initial lookup before either commits.
+        const existingAfterRace = await prisma.news.findUnique({ where: { automationKey } });
+        if (existingAfterRace) return Response.json({ news: existingAfterRace, reused: true });
+        if (attempt < 4) continue; // Most likely a concurrent title/slug collision.
+      }
+      throw error;
+    }
+  }
+  return Response.json({ error: "Не удалось создать уникальный черновик" }, { status: 409 });
 }
