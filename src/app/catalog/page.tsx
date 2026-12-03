@@ -5,28 +5,40 @@ import CatalogFilters from "@/components/CatalogFilters";
 import MobileFilterDrawer from "@/components/MobileFilterDrawer";
 import Pagination, { PER_PAGE } from "@/components/Pagination";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import { buildCategoryTreeWithCounts, type CategoryTreeNode, type CategoryTreeRow } from "@/lib/categoryTree";
+import { getCatalogSeoPolicy } from "@/lib/catalogSeo";
 
 
 export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "Каталог товаров — hittabak | Устройства и стики по выгодным ценам",
-  description: "Каталог hittabak — устройства нагревания табака и стики. Широкий ассортимент IQOS, lil SOLID, MOK, Glo, TEO. Доставка по Москве и МО.",
-  keywords: "каталог hittabak, устройства нагревания табака, стики, IQOS, Glo, lil SOLID, MOK, TEO, купить стики, купить нагреватель",
-  alternates: { canonical: "https://hittabak.ru/catalog" },
-  openGraph: {
-    title: "Каталог товаров — hittabak | Устройства и стики",
-    description: "Устройства нагревания табака и стики — широкий ассортимент IQOS, lil SOLID, MOK, Glo, TEO",
-    locale: "ru_RU",
-    type: "website",
-    url: "https://hittabak.ru/catalog",
-    images: [{ url: "https://hittabak.ru/opengraph-image" }],
-  },
-};
+const CATALOG_TITLE = "Каталог товаров — hittabak | Устройства и стики по выгодным ценам";
+const CATALOG_DESCRIPTION = "Каталог hittabak — устройства нагревания табака и стики. Широкий ассортимент IQOS, lil SOLID, MOK, Glo, TEO. Доставка по Москве и МО.";
+const CATALOG_KEYWORDS = "каталог hittabak, устройства нагревания табака, стики, IQOS, Glo, lil SOLID, MOK, TEO, купить стики, купить нагреватель";
+const SITE_URL = "https://hittabak.ru";
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const policy = getCatalogSeoPolicy("/catalog", params);
+  return {
+    title: CATALOG_TITLE,
+    description: CATALOG_DESCRIPTION,
+    keywords: CATALOG_KEYWORDS,
+    alternates: { canonical: policy.canonicalPath ? `${SITE_URL}${policy.canonicalPath}` : null },
+    ...(policy.noindex ? { robots: { index: false, follow: true } } : {}),
+    openGraph: {
+      title: "Каталог товаров — hittabak | Устройства и стики",
+      description: "Устройства нагревания табака и стики — широкий ассортимент IQOS, lil SOLID, MOK, Glo, TEO",
+      locale: "ru_RU",
+      type: "website",
+      url: `${SITE_URL}${policy.canonicalPath || "/catalog"}`,
+      images: [{ url: `${SITE_URL}/opengraph-image` }],
+    },
+  };
+}
 
 interface PageProps {
   searchParams: Promise<Record<string, string | undefined>>;
@@ -85,6 +97,9 @@ async function CatalogContent({ searchParams }: { searchParams: Record<string, s
     prisma.product.groupBy({ by: ["categoryId"], _count: { _all: true } }),
   ]);
 
+  const totalPages = Math.ceil(totalCount / PER_PAGE);
+  if (page > Math.max(1, totalPages)) notFound();
+
   const products = sort === "name"
     ? [...rawProducts].sort((a, b) => a.name.localeCompare(b.name, "ru"))
     : rawProducts;
@@ -100,8 +115,6 @@ async function CatalogContent({ searchParams }: { searchParams: Record<string, s
   const prices = allProducts.map((p) => p.price);
   const minPrice = prices.length ? Math.min(...prices) : 0;
   const maxPrice = prices.length ? Math.max(...prices) : 10000;
-
-  const totalPages = Math.ceil(totalCount / PER_PAGE);
 
   return (
     <div className="flex flex-col lg:flex-row gap-4 lg:gap-6">
