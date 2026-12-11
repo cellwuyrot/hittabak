@@ -47,12 +47,19 @@ test("the complete committed migration chain applies to a clean SQLite database"
     const mailSettingsColumns = new Set(
       (db.pragma('table_info("MailSettings")') as Array<{ name: string }>).map((column) => column.name),
     );
-    assert.ok(mailSettingsColumns.has("autoReplyOnOrderCompletion"), "MailSettings.autoReplyOnOrderCompletion is missing after migrations");
+    for (const column of [
+      "autoReplyOnOrderCompletion", "fontFamily", "fontSize", "storeName", "emailSubject",
+      "emailHeading", "emailIntro", "emailSignature", "attachmentsJson",
+    ]) {
+      assert.ok(mailSettingsColumns.has(column), `MailSettings.${column} is missing after migrations`);
+    }
     db.prepare('INSERT INTO "MailSettings" ("id") VALUES (?)').run("default");
-    assert.equal(
-      (db.prepare('SELECT "autoReplyOnOrderCompletion" FROM "MailSettings" WHERE "id" = ?').get("default") as { autoReplyOnOrderCompletion: number }).autoReplyOnOrderCompletion,
-      1,
-    );
+    const mailDefaults = db.prepare('SELECT * FROM "MailSettings" WHERE "id" = ?').get("default") as Record<string, unknown>;
+    assert.equal(mailDefaults.autoReplyOnOrderCompletion, 1);
+    assert.equal(mailDefaults.fontFamily, "Arial, Helvetica, sans-serif");
+    assert.equal(mailDefaults.fontSize, 15);
+    assert.equal(mailDefaults.storeName, "hittabak");
+    assert.equal(mailDefaults.attachmentsJson, "[]");
 
     assert.equal(db.prepare("PRAGMA integrity_check").pluck().get(), "ok");
   } finally {

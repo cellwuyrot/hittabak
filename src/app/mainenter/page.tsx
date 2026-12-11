@@ -1849,152 +1849,229 @@ export default function AdminPage() {
   );
 }
 
+interface MailAttachmentItem {
+  id: string;
+  filename: string;
+  contentType: string;
+  size: number;
+}
+
 interface MailPanelSettings {
   autoReplyOnOrderCompletion: boolean;
   configured: boolean;
   senderEmail: string;
   adminNotificationEmail: string;
+  fontFamily: string;
+  fontSize: number;
+  storeName: string;
+  emailSubject: string;
+  emailHeading: string;
+  emailIntro: string;
+  emailSignature: string;
+  attachments: MailAttachmentItem[];
 }
 
 const EMPTY_MAIL_SETTINGS: MailPanelSettings = {
-  autoReplyOnOrderCompletion: true,
-  configured: false,
-  senderEmail: "",
-  adminNotificationEmail: "",
+  autoReplyOnOrderCompletion: true, configured: false, senderEmail: "", adminNotificationEmail: "",
+  fontFamily: "Arial, Helvetica, sans-serif", fontSize: 15, storeName: "hittabak",
+  emailSubject: "Ваш заказ завершён — спасибо за покупку!", emailHeading: "Спасибо за покупку!",
+  emailIntro: "Ваш заказ завершён. Спасибо, что выбрали hittabak!", emailSignature: "С уважением,", attachments: [],
 };
+
+const MAIL_FONT_OPTIONS = [
+  { value: "Arial, Helvetica, sans-serif", label: "Arial" },
+  { value: "Verdana, Geneva, sans-serif", label: "Verdana" },
+  { value: "Tahoma, Geneva, sans-serif", label: "Tahoma" },
+  { value: "Georgia, 'Times New Roman', serif", label: "Georgia" },
+  { value: "'Trebuchet MS', Helvetica, sans-serif", label: "Trebuchet MS" },
+  { value: "'Courier New', Courier, monospace", label: "Courier New" },
+];
 
 function MailPanel({ token }: { token: string }) {
   const [settings, setSettings] = useState<MailPanelSettings>(EMPTY_MAIL_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
+  const [testEmail, setTestEmail] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
 
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch("/api/admin/mail", {
-        headers: { Authorization: `Bearer ${token}` },
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/admin/mail", { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Не удалось загрузить настройки почты. Проверьте права доступа.");
+        return await response.json() as MailPanelSettings;
+      })
+      .then((data) => {
+        if (!cancelled) setSettings({ ...EMPTY_MAIL_SETTINGS, ...data });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setMessage(error instanceof Error ? error.message : "Ошибка соединения при загрузке настроек почты.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
-      if (!response.ok) {
-        setMessage("Не удалось загрузить настройки почты. Проверьте права доступа.");
-        return;
-      }
-      const data = await response.json() as MailPanelSettings;
-      setSettings(data);
-    } catch {
-      setMessage("Ошибка соединения при загрузке настроек почты.");
-    } finally {
-      setLoading(false);
-    }
+    return () => { cancelled = true; };
   }, [token]);
 
-  useEffect(() => { void load(); }, [load]);
-
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     setSaving(true);
     setMessage("");
     try {
       const response = await fetch("/api/admin/mail", {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           autoReplyOnOrderCompletion: settings.autoReplyOnOrderCompletion,
+          fontFamily: settings.fontFamily, fontSize: settings.fontSize, storeName: settings.storeName,
+          emailSubject: settings.emailSubject, emailHeading: settings.emailHeading,
+          emailIntro: settings.emailIntro, emailSignature: settings.emailSignature,
         }),
       });
       const data = await response.json() as MailPanelSettings & { error?: string };
-      if (!response.ok) {
-        setMessage(data.error || "Не удалось сохранить настройки.");
-        return;
+      if (!response.ok) { setMessage(data.error || "Не удалось сохранить настройки."); return false; }
+      setSettings((current) => ({ ...current, ...data }));
+      setMessage("Настройки писем сохранены.");
+      return true;
+    } catch { setMessage("Ошибка соединения при сохранении настроек."); return false; }
+    finally { setSaving(false); }
+  };
+
+  const uploadFiles = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const files = Array.from(input.files || []);
+    input.value = "";
+    if (!files.length) return;
+    setUploading(true);
+    setMessage("");
+    try {
+      for (const file of files) {
+        const formData = new FormData();
+        formData.append("file", file);
+        const response = await fetch("/api/admin/mail/attachments", {
+          method: "POST", headers: { Authorization: `Bearer ${token}` }, body: formData,
+        });
+        const data = await response.json() as { attachments?: MailAttachmentItem[]; error?: string };
+        if (!response.ok) { setMessage(data.error || `Не удалось добавить файл ${file.name}.`); break; }
+        if (data.attachments) setSettings((current) => ({ ...current, attachments: data.attachments! }));
       }
-      setSettings(data);
-      setMessage("Настройки почты сохранены.");
-    } catch {
-      setMessage("Ошибка соединения при сохранении настроек.");
-    } finally {
-      setSaving(false);
-    }
+    } catch { setMessage("Ошибка соединения при загрузке вложения."); }
+    finally { setUploading(false); }
+  };
+
+  const removeAttachment = async (id: string) => {
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/mail/attachments", {
+        method: "DELETE", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ id }),
+      });
+      const data = await response.json() as { attachments?: MailAttachmentItem[]; error?: string };
+      if (!response.ok) { setMessage(data.error || "Не удалось удалить вложение."); return; }
+      setSettings((current) => ({ ...current, attachments: data.attachments || [] }));
+      setMessage("Вложение удалено.");
+    } catch { setMessage("Ошибка соединения при удалении вложения."); }
+  };
+
+  const sendMail = async (action: "test" | "send") => {
+    const to = action === "test" ? testEmail.trim() : recipient.trim();
+    setMessage("");
+    if (!to) { setMessage("Укажите email получателя."); return; }
+    if (action === "test") setTesting(true); else setSending(true);
+    try {
+      if (!(await save())) return;
+      setMessage("");
+      const response = await fetch("/api/admin/mail", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(action === "test" ? { action, to } : { action, to, subject, message: body }),
+      });
+      const data = await response.json() as { error?: string };
+      if (!response.ok) { setMessage(data.error || "Не удалось отправить письмо."); return; }
+      setMessage(action === "test" ? "Тестовое письмо передано почтовому сервису." : "Письмо передано почтовому сервису.");
+      if (action === "send") { setSubject(""); setBody(""); }
+    } catch { setMessage("Ошибка соединения при отправке письма."); }
+    finally { setTesting(false); setSending(false); }
   };
 
   if (loading) return <p className="text-text-gray">Загрузка настроек почты...</p>;
 
+  const previewSignature = [settings.emailSignature, settings.storeName].filter(Boolean).join("\n");
+  const formatBytes = (size: number) => size < 1024 * 1024
+    ? `${Math.max(1, Math.round(size / 1024))} КБ` : `${(size / (1024 * 1024)).toFixed(1)} МБ`;
+
   return (
-    <div className="max-w-3xl space-y-4">
-      <div className="bg-bg-white rounded-xl border border-border p-5">
-        <h2 className="font-bold text-text-dark mb-1">Почтовый сервис</h2>
-        <p className="text-sm text-text-gray mb-4">
-          Для писем покупателям используется тот же SMTP/API, который отправляет администрации уведомления о новых заявках.
-          Данные доступа хранятся в переменных окружения сервера и не показываются в админке.
-        </p>
-        <div className={`rounded-lg border px-4 py-3 mb-4 ${
-          settings.configured
-            ? "border-success/30 bg-success/10"
-            : "border-amber-300 bg-amber-50"
-        }`}>
-          <p className={`font-semibold text-sm ${settings.configured ? "text-success" : "text-amber-800"}`}>
-            {settings.configured ? "Почтовый сервис настроен" : "Почтовый сервис не настроен"}
-          </p>
-          <p className={`text-xs mt-1 ${settings.configured ? "text-success" : "text-amber-800"}`}>
-            {settings.configured
-              ? "Транспорт готов к отправке. Фактическая доставка зависит от почтового провайдера."
-              : "Проверьте SMTP_API_URL, SMTP_API_KEY и SMTP_FROM_EMAIL в окружении сервера."}
-          </p>
+    <div className="max-w-4xl space-y-4">
+      <section className="bg-bg-white rounded-xl border border-border p-5 space-y-4">
+        <div>
+          <h2 className="font-bold text-text-dark mb-1">Почтовый сервис</h2>
+          <p className="text-sm text-text-gray">Используется тот же SMTP/API, который отправляет администрации уведомления о новых заявках. Ключ и адрес API остаются в переменных окружения сервера.</p>
+        </div>
+        <div className={`rounded-lg border px-4 py-3 ${settings.configured ? "border-success/30 bg-success/10" : "border-amber-300 bg-amber-50"}`}>
+          <p className={`font-semibold text-sm ${settings.configured ? "text-success" : "text-amber-800"}`}>{settings.configured ? "Почтовый сервис настроен" : "Почтовый сервис не настроен"}</p>
+          <p className={`text-xs mt-1 ${settings.configured ? "text-success" : "text-amber-800"}`}>{settings.configured ? "Проверочная отправка позволит проверить доступность провайдера и формат вложений." : "Проверьте SMTP_API_URL, SMTP_API_KEY и SMTP_FROM_EMAIL в окружении сервера."}</p>
         </div>
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-          <div>
-            <dt className="text-text-gray mb-1">Адрес отправителя</dt>
-            <dd className="font-medium text-text-dark break-all">{settings.senderEmail || "Не задан (SMTP_FROM_EMAIL)"}</dd>
-          </div>
-          <div>
-            <dt className="text-text-gray mb-1">Email администрации для заявок</dt>
-            <dd className="font-medium text-text-dark break-all">{settings.adminNotificationEmail || "Не задан (ADMIN_EMAIL)"}</dd>
-          </div>
+          <div><dt className="text-text-gray mb-1">Адрес отправителя</dt><dd className="font-medium text-text-dark break-all">{settings.senderEmail || "Не задан (SMTP_FROM_EMAIL)"}</dd></div>
+          <div><dt className="text-text-gray mb-1">Email администрации для заявок</dt><dd className="font-medium text-text-dark break-all">{settings.adminNotificationEmail || "Не задан (ADMIN_EMAIL)"}</dd></div>
         </dl>
-      </div>
-
-      <div className="bg-bg-white rounded-xl border border-border p-5">
-        <h2 className="font-bold text-text-dark mb-3">Автоответчик покупателям</h2>
-        <label className="flex items-start gap-3 p-3 bg-bg-light rounded-lg cursor-pointer">
-          <input
-            type="checkbox"
-            checked={settings.autoReplyOnOrderCompletion}
-            onChange={(event) => setSettings((current) => ({
-              ...current,
-              autoReplyOnOrderCompletion: event.target.checked,
-            }))}
-            className="mt-1 h-4 w-4"
-          />
-          <span>
-            <span className="block font-medium text-text-dark">Отправлять письмо при завершении заказа</span>
-            <span className="block text-sm text-text-gray mt-1">
-              Письмо отправляется один раз при переходе заказа в статус «Завершена» (для обычных заказов и «Купить в 1 клик»).
-              В письме — благодарность за покупку и ссылки, где можно оставить отзыв о товарах.
-            </span>
-          </span>
-        </label>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={saving}
-            className="bg-primary hover:bg-primary-dark disabled:opacity-60 text-white px-6 py-2.5 rounded-lg transition-colors font-medium"
-          >
-            {saving ? "Сохранение..." : "Сохранить настройки"}
-          </button>
-          {message && (
-            <p role="status" className={`text-sm ${
-              message.toLowerCase().includes("не удалось") || message.includes("Ошибка") || message.includes("Проверьте")
-                ? "text-danger"
-                : "text-success"
-            }`}>{message}</p>
-          )}
+        <div className="flex flex-col sm:flex-row gap-2 sm:items-end">
+          <label className="block flex-1 text-sm text-text-gray">Получатель тестового письма<input type="email" value={testEmail} onChange={(event) => setTestEmail(event.target.value)} placeholder="name@example.com" className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
+          <button type="button" disabled={!settings.configured || testing || sending || saving} onClick={() => void sendMail("test")} className="bg-primary hover:bg-primary-dark disabled:opacity-50 text-white px-4 py-2 rounded-lg font-medium">{testing ? "Отправка..." : "Отправить тестовое письмо"}</button>
         </div>
+      </section>
+
+      <section className="bg-bg-white rounded-xl border border-border p-5 space-y-4">
+        <div><h2 className="font-bold text-text-dark mb-1">Автоответчик и шаблон письма</h2><p className="text-sm text-text-gray">Эти настройки применяются к письму покупателю при завершении заказа.</p></div>
+        <label className="flex items-start gap-3 p-3 bg-bg-light rounded-lg cursor-pointer">
+          <input type="checkbox" checked={settings.autoReplyOnOrderCompletion} onChange={(event) => setSettings((current) => ({ ...current, autoReplyOnOrderCompletion: event.target.checked }))} className="mt-1 h-4 w-4" />
+          <span><span className="block font-medium text-text-dark">Отправлять письмо при завершении заказа</span><span className="block text-sm text-text-gray mt-1">Письмо отправляется при переходе заказа в статус «Завершена» и содержит приглашение оставить отзыв.</span></span>
+        </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label className="block text-sm text-text-gray">Название магазина в письмах<input value={settings.storeName} maxLength={100} onChange={(event) => setSettings((current) => ({ ...current, storeName: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
+          <label className="block text-sm text-text-gray">Шрифт текста<select value={settings.fontFamily} onChange={(event) => setSettings((current) => ({ ...current, fontFamily: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark bg-white">{MAIL_FONT_OPTIONS.map((font) => <option key={font.value} value={font.value}>{font.label}</option>)}</select></label>
+          <label className="block text-sm text-text-gray">Размер шрифта<select value={settings.fontSize} onChange={(event) => setSettings((current) => ({ ...current, fontSize: Number(event.target.value) }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark bg-white">{[12, 13, 14, 15, 16, 17, 18, 19, 20].map((size) => <option key={size} value={size}>{size} px</option>)}</select></label>
+          <label className="block text-sm text-text-gray sm:col-span-2">Тема письма<input value={settings.emailSubject} maxLength={200} onChange={(event) => setSettings((current) => ({ ...current, emailSubject: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
+          <label className="block text-sm text-text-gray sm:col-span-2">Заголовок письма<input value={settings.emailHeading} maxLength={200} onChange={(event) => setSettings((current) => ({ ...current, emailHeading: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
+          <label className="block text-sm text-text-gray sm:col-span-2">Основной текст<textarea rows={3} value={settings.emailIntro} maxLength={2000} onChange={(event) => setSettings((current) => ({ ...current, emailIntro: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /><span className="block text-xs mt-1">Переменные: <code>{"{{name}}"}</code>, <code>{"{{orderNumber}}"}</code>, <code>{"{{storeName}}"}</code>.</span></label>
+          <label className="block text-sm text-text-gray sm:col-span-2">Подпись магазина<textarea rows={3} value={settings.emailSignature} maxLength={1500} onChange={(event) => setSettings((current) => ({ ...current, emailSignature: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /><span className="block text-xs mt-1">Ниже подписи автоматически добавляются реквизиты и контакты из раздела «Данные продавца»: название продавца, ИНН/ОГРН/КПП, email, телефон, адрес и часы работы.</span></label>
+        </div>
+        <div className="rounded-lg border border-border p-4">
+          <p className="text-xs uppercase tracking-wide text-text-gray mb-2">Предпросмотр оформления</p>
+          <div className="rounded-md bg-white border border-border p-4 text-text-dark" style={{ fontFamily: settings.fontFamily, fontSize: `${settings.fontSize}px` }}>
+            <p className="text-lg font-bold mb-4">{settings.storeName || "Название магазина"}</p><h3 className="text-2xl font-bold mb-3">{settings.emailHeading}</h3>
+            <p className="whitespace-pre-wrap mb-3">{settings.emailIntro}</p><p className="text-sm text-text-gray">Ваш заказ №DEMO-123 завершён. Спасибо за покупку!</p>
+            <div className="border-t border-border mt-5 pt-4 whitespace-pre-wrap text-sm text-text-gray">{previewSignature}</div>
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-bg-white rounded-xl border border-border p-5 space-y-3">
+        <div><h2 className="font-bold text-text-dark">Вложения</h2><p className="text-sm text-text-gray">Файлы прикрепляются к письмам автоответчика, тестовым и ручным письмам. Хранятся вне публичной папки сайта.</p></div>
+        <label className="inline-flex items-center gap-2 bg-bg-light border border-border rounded-lg px-4 py-2 text-sm font-medium cursor-pointer">{uploading ? "Загрузка..." : "Добавить вложения"}<input type="file" multiple disabled={uploading || settings.attachments.length >= 5} accept=".pdf,.txt,.csv,.jpg,.jpeg,.png,.gif,.webp,.docx,.xlsx,.pptx,.zip" onChange={(event) => void uploadFiles(event)} className="sr-only" /></label>
+        <p className="text-xs text-text-gray">PDF, TXT, CSV, JPG, PNG, GIF, WEBP, DOCX, XLSX, PPTX, ZIP. До 8 МБ на файл, не более 5 файлов и 10 МБ суммарно.</p>
+        {settings.attachments.length ? <ul className="divide-y divide-border border border-border rounded-lg">{settings.attachments.map((file) => <li key={file.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"><div className="min-w-0"><p className="text-sm font-medium text-text-dark break-all">{file.filename}</p><p className="text-xs text-text-gray">{formatBytes(file.size)} · {file.contentType}</p></div><button type="button" onClick={() => void removeAttachment(file.id)} className="text-sm text-danger hover:underline">Удалить</button></li>)}</ul> : <p className="text-sm text-text-gray">Вложения пока не добавлены.</p>}
+      </section>
+
+      <section className="bg-bg-white rounded-xl border border-border p-5 space-y-3">
+        <div><h2 className="font-bold text-text-dark">Отправить письмо вручную</h2><p className="text-sm text-text-gray">Письмо отправится через тот же сервис, с выбранным шрифтом, подписью и настроенными вложениями. Входящая почта этим модулем не управляется.</p></div>
+        <label className="block text-sm text-text-gray">Email получателя<input type="email" value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="customer@example.com" className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
+        <label className="block text-sm text-text-gray">Тема<input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
+        <label className="block text-sm text-text-gray">Текст письма<textarea rows={6} value={body} maxLength={10000} onChange={(event) => setBody(event.target.value)} placeholder="Введите текст письма..." className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
+        <button type="button" onClick={() => void sendMail("send")} disabled={!settings.configured || sending || testing || saving} className="bg-primary hover:bg-primary-dark disabled:opacity-50 text-white px-5 py-2.5 rounded-lg font-medium">{sending ? "Отправка..." : "Отправить письмо"}</button>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => void save()} disabled={saving} className="bg-primary hover:bg-primary-dark disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-medium">{saving ? "Сохранение..." : "Сохранить настройки почты"}</button>
+        {message && <p role="status" className={`text-sm ${message.includes("не удалось") || message.includes("Ошибка") || message.includes("Проверьте") ? "text-danger" : "text-success"}`}>{message}</p>}
       </div>
     </div>
   );
 }
-
 function AnalyticsPanel({ token }: { token: string }) {
   const [period, setPeriod] = useState<"day" | "week" | "month">("week");
   const [data, setData] = useState<AnalyticsData | null>(null);

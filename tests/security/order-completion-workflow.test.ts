@@ -5,6 +5,7 @@ import { signToken } from "../../src/lib/auth";
 import { GET as getMailSettings, PUT as updateMailSettings } from "../../src/app/api/admin/mail/route";
 import { PATCH as patchInquiry } from "../../src/app/api/admin/inquiries/route";
 import { PATCH as patchQuickOrder } from "../../src/app/api/admin/quick-orders/route";
+import { removeMailAttachment, saveMailAttachment } from "../../src/lib/mailAttachments";
 
 test("admin mail settings control completion emails and status changes send only once", async () => {
   const originalEnv = {
@@ -18,6 +19,8 @@ test("admin mail settings control completion emails and status changes send only
   const oldFetch = globalThis.fetch;
   let sentCount = 0;
   let lastEmailBody = "";
+  let lastProviderPayload: Record<string, unknown> = {};
+  let savedAttachmentId: string | null = null;
 
   process.env.JWT_SECRET ||= "security-test-secret-that-is-at-least-32-characters";
   process.env.SMTP_API_URL = "https://mail.example.test";
@@ -27,8 +30,9 @@ test("admin mail settings control completion emails and status changes send only
   process.env.NEXT_PUBLIC_BASE_URL = "https://shop.example.test";
   globalThis.fetch = async (_url: RequestInfo | URL, options?: RequestInit) => {
     sentCount += 1;
-    const payload = JSON.parse(String(options?.body)) as { html?: string };
-    lastEmailBody = payload.html || "";
+    const payload = JSON.parse(String(options?.body)) as Record<string, unknown>;
+    lastProviderPayload = payload;
+    lastEmailBody = typeof payload.html === "string" ? payload.html : "";
     return new Response('{"id":"mail-test"}', { status: 200 });
   };
 
@@ -45,13 +49,18 @@ test("admin mail settings control completion emails and status changes send only
     });
     await prisma.mailSettings.upsert({
       where: { id: "default" },
-      update: { autoReplyOnOrderCompletion: true },
-      create: { id: "default", autoReplyOnOrderCompletion: true },
+      update: { autoReplyOnOrderCompletion: true, fontFamily: "Georgia, 'Times New Roman', serif", fontSize: 17, storeName: "Hittabak Test Store", emailSignature: "С заботой о вас," },
+      create: { id: "default", autoReplyOnOrderCompletion: true, fontFamily: "Georgia, 'Times New Roman', serif", fontSize: 17, storeName: "Hittabak Test Store", emailSignature: "С заботой о вас," },
     });
     await prisma.siteSettings.upsert({
       where: { id: "default" },
       update: { disableCheckoutEmailVerification: false },
       create: { id: "default", disableCheckoutEmailVerification: false },
+    });
+    await prisma.sellerProfile.upsert({
+      where: { id: "default" },
+      update: { sellerName: "Юридическое название тест-магазина", sellerInn: "7700000000", sellerOgrn: "1027700000000", sellerKpp: "770001001" },
+      create: { id: "default", sellerName: "Юридическое название тест-магазина", sellerInn: "7700000000", sellerOgrn: "1027700000000", sellerKpp: "770001001" },
     });
 
     const settingsResponse = await getMailSettings(new Request("http://localhost/api/admin/mail", {
@@ -66,9 +75,23 @@ test("admin mail settings control completion emails and status changes send only
     const savedSettingsResponse = await updateMailSettings(new Request("http://localhost/api/admin/mail", {
       method: "PUT",
       headers: { ...authHeaders, "Content-Type": "application/json" },
-      body: JSON.stringify({ autoReplyOnOrderCompletion: true }),
+      body: JSON.stringify({
+        autoReplyOnOrderCompletion: true,
+        fontFamily: "Georgia, 'Times New Roman', serif",
+        fontSize: 17,
+        storeName: "Hittabak Test Store",
+        emailSignature: "С заботой о вас,",
+      }),
     }));
     assert.equal(savedSettingsResponse.status, 200);
+    const savedSettings = await savedSettingsResponse.json() as { fontFamily: string; fontSize: number; storeName: string; emailSignature: string };
+    assert.equal(savedSettings.fontSize, 17);
+    assert.equal(savedSettings.storeName, "Hittabak Test Store");
+    assert.equal(savedSettings.emailSignature, "С заботой о вас,");
+
+    const attachment = await saveMailAttachment(new File([Buffer.from("%PDF-1.7\ntest")], "order-guide.pdf"), []);
+    savedAttachmentId = attachment.id;
+    await prisma.mailSettings.update({ where: { id: "default" }, data: { attachmentsJson: JSON.stringify([attachment]) } });
 
     await prisma.inquiry.create({
       data: {
@@ -91,6 +114,15 @@ test("admin mail settings control completion emails and status changes send only
     assert.equal(firstInquiry.emailNotification?.status, "sent");
     assert.match(lastEmailBody, /Спасибо за покупку/);
     assert.match(lastEmailBody, /оставить отзыв/);
+    assert.match(lastEmailBody, /font-family:Georgia/);
+    assert.match(lastEmailBody, /font-size:17px/);
+    assert.match(lastEmailBody, /Hittabak Test Store/);
+    assert.match(lastEmailBody, /С заботой о вас/);
+    assert.match(lastEmailBody, /Юридическое название тест-магазина/);
+    assert.match(lastEmailBody, /ИНН: 7700000000/);
+    assert.match(lastEmailBody, /ОГРН\/ОГРНИП: 1027700000000/);
+    assert.match(lastEmailBody, /КПП: 770001001/);
+    assert.equal((lastProviderPayload.attachments as Array<{ filename: string }>)[0]?.filename, "order-guide.pdf");
     assert.equal(sentCount, 1);
 
     const repeatedInquiryResponse = await patchInquiry(new Request("http://localhost/api/admin/inquiries", {
@@ -151,10 +183,22 @@ test("admin mail settings control completion emails and status changes send only
     await prisma.inquiry.deleteMany({ where: { id: inquiryId } });
     await prisma.quickOrder.deleteMany({ where: { id: { in: [quickOrderId, disabledQuickOrderId] } } });
     await prisma.admin.deleteMany({ where: { id: adminId } });
+    await prisma.sellerProfile.deleteMany({ where: { id: "default" } });
     await prisma.mailSettings.update({
       where: { id: "default" },
-      data: { autoReplyOnOrderCompletion: true },
+      data: {
+        autoReplyOnOrderCompletion: true,
+        fontFamily: "Arial, Helvetica, sans-serif",
+        fontSize: 15,
+        storeName: "hittabak",
+        emailSubject: "Ваш заказ завершён — спасибо за покупку!",
+        emailHeading: "Спасибо за покупку!",
+        emailIntro: "Ваш заказ завершён. Спасибо, что выбрали hittabak!",
+        emailSignature: "С уважением,",
+        attachmentsJson: "[]",
+      },
     }).catch(() => undefined);
+    if (savedAttachmentId) await removeMailAttachment(savedAttachmentId).catch(() => undefined);
     globalThis.fetch = oldFetch;
     for (const [key, value] of Object.entries(originalEnv)) {
       if (value === undefined) delete process.env[key];
