@@ -169,7 +169,7 @@ export async function sendOrderCompletionEmail(
       .join("");
     const reviewSection = productLinks
       ? `<p>Будем благодарны, если вы поделитесь впечатлениями о покупке:</p><ul>${productLinks}</ul>`
-      : `<p>Будем благодарны, если вы поделитесь впечатлениями и оставите отзыв о покупке.</p><p><a href="${escapeHtml(`${baseUrl}/catalog`)}">Перейти в каталог товаров</a></p>`;
+      : `<p>Вы можете оставить отзыв о покупке и поделиться впечатлениями — будем вам благодарны.</p><p><a href="${escapeHtml(`${baseUrl}/catalog`)}">Перейти в каталог товаров</a></p>`;
     const values = { name: safeName, orderNumber, storeName: presentation.storeName };
     const subject = applyMailPlaceholders(presentation.settings.emailSubject, values);
     const heading = applyMailPlaceholders(presentation.settings.emailHeading, values);
