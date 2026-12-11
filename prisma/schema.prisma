@@ -20,6 +20,19 @@ model SiteSettings {
   disableCheckoutEmailVerification  Boolean @default(false)
 }
 
+model MailSettings {
+  id                         String  @id @default("default")
+  autoReplyOnOrderCompletion Boolean @default(true)
+  fontFamily                 String  @default("Arial, Helvetica, sans-serif")
+  fontSize                   Int     @default(15)
+  storeName                  String  @default("hittabak")
+  emailSubject               String  @default("Ваш заказ завершён — спасибо за покупку!")
+  emailHeading               String  @default("Спасибо за покупку!")
+  emailIntro                 String  @default("Ваш заказ завершён. Спасибо, что выбрали hittabak!")
+  emailSignature             String  @default("С уважением,")
+  attachmentsJson            String  @default("[]")
+}
+
 model SellerProfile {
   id                  String @id @default("default")
   sellerName          String @default("")

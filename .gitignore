@@ -67,3 +67,6 @@ yarn-error.log*
 /scripts/news-pipeline/*.pid
 /scripts/news-pipeline/*-state.json
 /scripts/news-pipeline/out/
+
+# Private mail attachments (not publicly served)
+/storage/mail-attachments/
