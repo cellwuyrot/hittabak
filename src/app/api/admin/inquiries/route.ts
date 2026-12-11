@@ -1,11 +1,10 @@
 import { authorizeAdmin, adminDenied } from "@/lib/adminAuthorization";
 import { prisma } from "@/lib/prisma";
-import { NextRequest } from "next/server";
 import { sendOrderCompletionEmail, sendStatusUpdateNotification } from "@/lib/mail";
 import { getSiteSettings } from "@/lib/siteSettings";
 import { getMailSettings } from "@/lib/mailSettings";
 
-export async function GET(req: NextRequest) {
+export async function GET(req: Request) {
   const auth = await authorizeAdmin(req, "personal:read");
   if (!auth.ok) return adminDenied(auth);
 
@@ -15,7 +14,7 @@ export async function GET(req: NextRequest) {
   return Response.json(inquiries);
 }
 
-export async function PATCH(req: NextRequest) {
+export async function PATCH(req: Request) {
   const auth = await authorizeAdmin(req, "personal:write");
   if (!auth.ok) return adminDenied(auth);
 
@@ -123,7 +122,7 @@ export async function PATCH(req: NextRequest) {
   });
 }
 
-export async function DELETE(req: NextRequest) {
+export async function DELETE(req: Request) {
   const auth = await authorizeAdmin(req, "personal:delete");
   if (!auth.ok) return adminDenied(auth);
 
