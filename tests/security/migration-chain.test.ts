@@ -44,6 +44,16 @@ test("the complete committed migration chain applies to a clean SQLite database"
       assert.ok(inquiryColumns.has(column), `Inquiry.${column} is missing after migrations`);
     }
 
+    const mailSettingsColumns = new Set(
+      (db.pragma('table_info("MailSettings")') as Array<{ name: string }>).map((column) => column.name),
+    );
+    assert.ok(mailSettingsColumns.has("autoReplyOnOrderCompletion"), "MailSettings.autoReplyOnOrderCompletion is missing after migrations");
+    db.prepare('INSERT INTO "MailSettings" ("id") VALUES (?)').run("default");
+    assert.equal(
+      (db.prepare('SELECT "autoReplyOnOrderCompletion" FROM "MailSettings" WHERE "id" = ?').get("default") as { autoReplyOnOrderCompletion: number }).autoReplyOnOrderCompletion,
+      1,
+    );
+
     assert.equal(db.prepare("PRAGMA integrity_check").pluck().get(), "ok");
   } finally {
     db.close();

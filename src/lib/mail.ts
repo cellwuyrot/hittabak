@@ -5,10 +5,14 @@ function validPhone(value: string) { return /^[+()\d .-]{3,32}$/.test(value); }
 function config() {
   const endpoint = process.env.SMTP_API_URL; const key = process.env.SMTP_API_KEY; const from = process.env.SMTP_FROM_EMAIL;
   if (!endpoint || !key || !from) return null;
-  const url = new URL(endpoint);
-  const localHttp = process.env.NODE_ENV !== "production" && process.env.ALLOW_INSECURE_LOCAL_SMTP === "true" && ["localhost", "127.0.0.1"].includes(url.hostname);
-  if (url.protocol !== "https:" && !localHttp) return null;
-  return { endpoint: url.toString().replace(/\/$/, ""), key, from };
+  try {
+    const url = new URL(endpoint);
+    const localHttp = process.env.NODE_ENV !== "production" && process.env.ALLOW_INSECURE_LOCAL_SMTP === "true" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    if (url.protocol !== "https:" && !localHttp) return null;
+    return { endpoint: url.toString().replace(/\/$/, ""), key, from };
+  } catch {
+    return null;
+  }
 }
 interface SendEmailOptions { to: string; subject: string; html: string }
 export async function sendEmail({ to, subject, html }: SendEmailOptions): Promise<{ success: boolean; id?: string; error?: string }> {
@@ -27,6 +31,68 @@ export async function sendEmail({ to, subject, html }: SendEmailOptions): Promis
 export async function sendAdminNotification(subject: string, html: string) {
   const email = process.env.ADMIN_EMAIL; return email ? sendEmail({ to: email, subject, html }) : { success: false, error: "Mail transport unavailable" };
 }
+
+export function getMailTransportStatus() {
+  let configured = false;
+  try {
+    configured = Boolean(config());
+  } catch {
+    configured = false;
+  }
+  return {
+    configured,
+    senderEmail: process.env.SMTP_FROM_EMAIL?.trim() || "",
+    adminNotificationEmail: process.env.ADMIN_EMAIL?.trim() || "",
+  };
+}
+
+export interface CompletedOrderProduct {
+  name: string;
+  slug?: string;
+}
+
+function publicBaseUrl() {
+  const configuredUrl = process.env.NEXT_PUBLIC_BASE_URL || process.env.APP_ORIGIN || "https://hittabak.ru";
+  try {
+    const parsed = new URL(configuredUrl);
+    if (parsed.protocol !== "https:" && !(process.env.NODE_ENV !== "production" && parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname))) {
+      return "https://hittabak.ru";
+    }
+    return parsed.origin;
+  } catch {
+    return "https://hittabak.ru";
+  }
+}
+
+export async function sendOrderCompletionEmail(
+  email: string,
+  name: string,
+  orderId: string,
+  products: CompletedOrderProduct[] = [],
+) {
+  if (!validEmail(email)) return { success: false, error: "Invalid recipient" };
+
+  const baseUrl = publicBaseUrl();
+  const orderNumber = escapeHtml(orderId.slice(0, 8).toUpperCase());
+  const safeName = escapeHtml(name.trim() || "покупатель");
+  const productLinks = products
+    .filter((product) => typeof product.slug === "string" && product.slug.trim())
+    .slice(0, 20)
+    .map((product) => {
+      const href = `${baseUrl}/product/${encodeURIComponent(product.slug!)}`;
+      return `<li><a href="${escapeHtml(href)}">${escapeHtml(product.name || "Товар")}</a> — <a href="${escapeHtml(href)}">оставить отзыв</a></li>`;
+    })
+    .join("");
+  const reviewSection = productLinks
+    ? `<p>Будем благодарны, если вы поделитесь впечатлениями о покупке:</p><ul>${productLinks}</ul>`
+    : `<p>Будем благодарны, если вы поделитесь впечатлениями и оставите отзыв о покупке.</p><p><a href="${escapeHtml(`${baseUrl}/catalog`)}">Перейти в каталог товаров</a></p>`;
+
+  return sendEmail({
+    to: email,
+    subject: "Ваш заказ завершён — спасибо за покупку!",
+    html: `<div><h1>Спасибо за покупку!</h1><p>Здравствуйте, ${safeName}.</p><p>Ваш заказ <strong>№${orderNumber}</strong> завершён.</p><p>Спасибо, что выбрали hittabak!</p>${reviewSection}<p>С уважением,<br>Команда hittabak</p></div>`,
+  });
+}
 export async function sendVerificationCode(email: string, code: string) {
   return sendEmail({ to: email, subject: "Код подтверждения — hittabak", html: `<div><h1>hittabak</h1><p>Ваш код подтверждения:</p><strong>${escapeHtml(code)}</strong><p>Код действителен 10 минут. Если вы не запрашивали код, проигнорируйте письмо.</p></div>` });
 }
@@ -43,7 +109,7 @@ export async function sendNewInquiryNotification(inquiry: { name:string; email:s
   return sendAdminNotification(`Новая заявка — hittabak`, `<div><h2>Новая заявка на сайте hittabak</h2><p>Имя: ${escapeHtml(inquiry.name)}</p><p>Email: ${email}</p><p>Телефон: ${phone}</p><p>Адрес: ${escapeHtml(inquiry.address)}</p><p>Комментарий: ${escapeHtml(inquiry.comment)}</p><p>Сумма: ${escapeHtml(inquiry.total)} ₽</p><ul>${itemsHtml}</ul></div>`);
 }
 export async function sendStatusUpdateNotification(email:string, name:string, status:string, inquiryId:string) {
-  const labels: Record<string,string> = { new:"Новая", processing:"В обработке", confirmed:"Подтверждена", shipped:"Отправлена", delivered:"Доставлена", cancelled:"Отменена" };
+  const labels: Record<string,string> = { new:"Новая", processing:"В обработке", confirmed:"Подтверждена", shipped:"Отправлена", delivered:"Доставлена", done:"Завершена", completed:"Завершена", cancelled:"Отменена" };
   return sendEmail({ to: email, subject: "Статус заявки обновлён — hittabak", html: `<div><p>Здравствуйте, ${escapeHtml(name)}!</p><p>Статус заявки <strong>#${escapeHtml(inquiryId.slice(0,8))}</strong>: ${escapeHtml(labels[status] || status)}</p></div>` });
 }
 

@@ -15,6 +15,7 @@ type TabType =
   | "constructor"
   | "admins"
   | "seller"
+  | "mail"
   | "settings";
 
 interface Category {
@@ -950,7 +951,7 @@ export default function AdminPage() {
   const tabLabels: Record<TabType, string> = {
     analytics: "Статистика", categories: "Категории", products: "Товары", reviews: "Отзывы", news: "Новости",
     inquiries: "Заявки", callbacks: "Заявки на звонок", clients: "Клиенты", constructor: "Конструктор",
-    admins: "Администраторы", seller: "Данные продавца", settings: "Настройки",
+    admins: "Администраторы", seller: "Данные продавца", mail: "Почта", settings: "Настройки",
   };
 
   return (
@@ -1709,6 +1710,9 @@ export default function AdminPage() {
         {/* Admins */}
         {activeTab === "admins" && <AdminsPanel token={token} />}
 
+        {/* Mail settings */}
+        {activeTab === "mail" && <MailPanel token={token} />}
+
         {/* Seller profile */}
         {activeTab === "seller" && (
           <div className="max-w-3xl space-y-4">
@@ -1839,6 +1843,152 @@ export default function AdminPage() {
           </div>
         )}
           </main>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface MailPanelSettings {
+  autoReplyOnOrderCompletion: boolean;
+  configured: boolean;
+  senderEmail: string;
+  adminNotificationEmail: string;
+}
+
+const EMPTY_MAIL_SETTINGS: MailPanelSettings = {
+  autoReplyOnOrderCompletion: true,
+  configured: false,
+  senderEmail: "",
+  adminNotificationEmail: "",
+};
+
+function MailPanel({ token }: { token: string }) {
+  const [settings, setSettings] = useState<MailPanelSettings>(EMPTY_MAIL_SETTINGS);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/mail", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        setMessage("Не удалось загрузить настройки почты. Проверьте права доступа.");
+        return;
+      }
+      const data = await response.json() as MailPanelSettings;
+      setSettings(data);
+    } catch {
+      setMessage("Ошибка соединения при загрузке настроек почты.");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const save = async () => {
+    setSaving(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/mail", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          autoReplyOnOrderCompletion: settings.autoReplyOnOrderCompletion,
+        }),
+      });
+      const data = await response.json() as MailPanelSettings & { error?: string };
+      if (!response.ok) {
+        setMessage(data.error || "Не удалось сохранить настройки.");
+        return;
+      }
+      setSettings(data);
+      setMessage("Настройки почты сохранены.");
+    } catch {
+      setMessage("Ошибка соединения при сохранении настроек.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <p className="text-text-gray">Загрузка настроек почты...</p>;
+
+  return (
+    <div className="max-w-3xl space-y-4">
+      <div className="bg-bg-white rounded-xl border border-border p-5">
+        <h2 className="font-bold text-text-dark mb-1">Почтовый сервис</h2>
+        <p className="text-sm text-text-gray mb-4">
+          Для писем покупателям используется тот же SMTP/API, который отправляет администрации уведомления о новых заявках.
+          Данные доступа хранятся в переменных окружения сервера и не показываются в админке.
+        </p>
+        <div className={`rounded-lg border px-4 py-3 mb-4 ${
+          settings.configured
+            ? "border-success/30 bg-success/10"
+            : "border-amber-300 bg-amber-50"
+        }`}>
+          <p className={`font-semibold text-sm ${settings.configured ? "text-success" : "text-amber-800"}`}>
+            {settings.configured ? "Почтовый сервис настроен" : "Почтовый сервис не настроен"}
+          </p>
+          <p className={`text-xs mt-1 ${settings.configured ? "text-success" : "text-amber-800"}`}>
+            {settings.configured
+              ? "Транспорт готов к отправке. Фактическая доставка зависит от почтового провайдера."
+              : "Проверьте SMTP_API_URL, SMTP_API_KEY и SMTP_FROM_EMAIL в окружении сервера."}
+          </p>
+        </div>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div>
+            <dt className="text-text-gray mb-1">Адрес отправителя</dt>
+            <dd className="font-medium text-text-dark break-all">{settings.senderEmail || "Не задан (SMTP_FROM_EMAIL)"}</dd>
+          </div>
+          <div>
+            <dt className="text-text-gray mb-1">Email администрации для заявок</dt>
+            <dd className="font-medium text-text-dark break-all">{settings.adminNotificationEmail || "Не задан (ADMIN_EMAIL)"}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="bg-bg-white rounded-xl border border-border p-5">
+        <h2 className="font-bold text-text-dark mb-3">Автоответчик покупателям</h2>
+        <label className="flex items-start gap-3 p-3 bg-bg-light rounded-lg cursor-pointer">
+          <input
+            type="checkbox"
+            checked={settings.autoReplyOnOrderCompletion}
+            onChange={(event) => setSettings((current) => ({
+              ...current,
+              autoReplyOnOrderCompletion: event.target.checked,
+            }))}
+            className="mt-1 h-4 w-4"
+          />
+          <span>
+            <span className="block font-medium text-text-dark">Отправлять письмо при завершении заказа</span>
+            <span className="block text-sm text-text-gray mt-1">
+              Письмо отправляется один раз при переходе заказа в статус «Завершена» (для обычных заказов и «Купить в 1 клик»).
+              В письме — благодарность за покупку и ссылки, где можно оставить отзыв о товарах.
+            </span>
+          </span>
+        </label>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saving}
+            className="bg-primary hover:bg-primary-dark disabled:opacity-60 text-white px-6 py-2.5 rounded-lg transition-colors font-medium"
+          >
+            {saving ? "Сохранение..." : "Сохранить настройки"}
+          </button>
+          {message && (
+            <p role="status" className={`text-sm ${
+              message.toLowerCase().includes("не удалось") || message.includes("Ошибка") || message.includes("Проверьте")
+                ? "text-danger"
+                : "text-success"
+            }`}>{message}</p>
+          )}
         </div>
       </div>
     </div>
@@ -2030,6 +2180,7 @@ function InquiriesPanel({ token }: { token: string }) {
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [savingNote, setSavingNote] = useState<string | null>(null);
   const [noteMessage, setNoteMessage] = useState<Record<string, string>>({});
+  const [emailNotice, setEmailNotice] = useState<{ tone: "success" | "warning"; message: string } | null>(null);
 
   const loadInquiries = useCallback(async () => {
     setLoadError("");
@@ -2083,6 +2234,7 @@ function InquiriesPanel({ token }: { token: string }) {
   const apiFor = (source: InquiryItem["source"]) => source === "quick-order" ? "/api/admin/quick-orders" : "/api/admin/inquiries";
 
   const updateStatus = async (inquiry: InquiryItem, status: string) => {
+    setEmailNotice(null);
     const res = await fetch(apiFor(inquiry.source), {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -2091,6 +2243,27 @@ function InquiriesPanel({ token }: { token: string }) {
     if (!res.ok) {
       setLoadError("Не удалось изменить статус заявки.");
       return;
+    }
+    const result = await res.json() as {
+      emailNotification?: { status: "sent" | "failed" | "skipped"; reason?: string };
+    };
+    if (result.emailNotification) {
+      const notification = result.emailNotification;
+      if (notification.status === "sent") {
+        setEmailNotice({ tone: "success", message: "Автоответчик передал письмо о завершении заказа почтовому сервису и предложил покупателю оставить отзыв." });
+      } else if (notification.status === "failed") {
+        setEmailNotice({ tone: "warning", message: "Статус изменён, но отправить письмо не удалось. Проверьте раздел «Почта» и настройки почтового сервиса." });
+      } else {
+        const reasonMessages: Record<string, string> = {
+          disabled: "Автоответчик отключён в разделе «Почта» — письмо не отправлено.",
+          missing_email: "У покупателя не указан email — письмо не отправлено.",
+          unverified_email: "Email покупателя не подтверждён — письмо не отправлено.",
+        };
+        setEmailNotice({
+          tone: "warning",
+          message: reasonMessages[notification.reason || ""] || "Автоответчик не отправил письмо.",
+        });
+      }
     }
     await loadInquiries();
   };
@@ -2161,6 +2334,18 @@ function InquiriesPanel({ token }: { token: string }) {
         </button>
       </div>
       {loadError && <p role="alert" className="rounded-lg border border-danger/20 bg-danger/5 px-3 py-2 text-sm text-danger">{loadError}</p>}
+      {emailNotice && (
+        <div
+          role="status"
+          className={`rounded-lg border px-4 py-3 text-sm ${
+            emailNotice.tone === "success"
+              ? "border-success/30 bg-success/10 text-success"
+              : "border-amber-300 bg-amber-50 text-amber-800"
+          }`}
+        >
+          {emailNotice.message}
+        </div>
+      )}
       <div className="rounded-xl border border-border bg-bg-white p-5">
         {inquiries.length === 0 ? <p className="text-text-gray text-sm">Заявок пока нет</p> : (
           <div className="space-y-3">

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { escapeHtml, sendEmail, sendNewInquiryNotification } from "../../src/lib/mail";
+import { escapeHtml, getMailTransportStatus, sendEmail, sendNewInquiryNotification, sendOrderCompletionEmail } from "../../src/lib/mail";
 
 test("mail templates escape untrusted HTML and have no transport fallback", async () => {
   assert.equal(escapeHtml("<img src=x onerror=alert(1)>"), "&lt;img src=x onerror=alert(1)&gt;");
@@ -49,4 +49,59 @@ test("mail timeout is sanitized and secrets are not logged", async () => {
   console.error = oldError;
   assert.equal(result.success, false);
   assert.doesNotMatch(messages.join(" "), /secret-mail-key|token-secret|a@example/);
+});
+
+test("order completion email uses the configured transport and links to product reviews", async () => {
+  const oldEnv = {
+    SMTP_API_URL: process.env.SMTP_API_URL,
+    SMTP_API_KEY: process.env.SMTP_API_KEY,
+    SMTP_FROM_EMAIL: process.env.SMTP_FROM_EMAIL,
+    ADMIN_EMAIL: process.env.ADMIN_EMAIL,
+    NEXT_PUBLIC_BASE_URL: process.env.NEXT_PUBLIC_BASE_URL,
+  };
+  const oldFetch = globalThis.fetch;
+  let requestBody: Record<string, unknown> | null = null;
+
+  process.env.SMTP_API_URL = "https://mail.test";
+  process.env.SMTP_API_KEY = "mail-test-key";
+  process.env.SMTP_FROM_EMAIL = "orders@example.test";
+  process.env.ADMIN_EMAIL = "admin@example.test";
+  process.env.NEXT_PUBLIC_BASE_URL = "https://shop.example.test";
+  globalThis.fetch = async (_url: unknown, options?: RequestInit) => {
+    requestBody = JSON.parse(String(options?.body)) as Record<string, unknown>;
+    return new Response('{"id":"completion-email"}', { status: 200 });
+  };
+
+  try {
+    assert.deepEqual(getMailTransportStatus(), {
+      configured: true,
+      senderEmail: "orders@example.test",
+      adminNotificationEmail: "admin@example.test",
+    });
+
+    const result = await sendOrderCompletionEmail(
+      "buyer@example.test",
+      "<script>Покупатель</script>",
+      "order-12345678",
+      [{ name: "<b>Товар</b>", slug: "model-a" }],
+    );
+
+    assert.equal(result.success, true);
+    assert.ok(requestBody);
+    assert.equal(requestBody.from_email, "orders@example.test");
+    assert.equal(requestBody.to, "buyer@example.test");
+    assert.equal(requestBody.subject, "Ваш заказ завершён — спасибо за покупку!");
+    const html = String(requestBody.html);
+    assert.match(html, /заказ/i);
+    assert.match(html, /Спасибо, что выбрали hittabak/);
+    assert.match(html, /оставить отзыв/);
+    assert.match(html, /https:\/\/shop\.example\.test\/product\/model-a/);
+    assert.doesNotMatch(html, /<script>|<b>Товар<\/b>/);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });

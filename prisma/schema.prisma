@@ -20,6 +20,11 @@ model SiteSettings {
   disableCheckoutEmailVerification  Boolean @default(false)
 }
 
+model MailSettings {
+  id                         String  @id @default("default")
+  autoReplyOnOrderCompletion Boolean @default(true)
+}
+
 model SellerProfile {
   id                  String @id @default("default")
   sellerName          String @default("")
