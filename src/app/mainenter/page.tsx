@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, startTransition } from "react";
 import Link from "next/link";
+import { orderMailto } from "@/lib/orderMailto";
 
 type TabType =
   | "analytics"
@@ -2428,6 +2429,7 @@ function InquiriesPanel({ token }: { token: string }) {
           <div className="space-y-3">
             {inquiries.map((inq) => {
               const items = parseItems(inq.items);
+              const mailto = orderMailto(inq, items, deliveryLabels[inq.deliveryMethod] || inq.deliveryMethod);
               const isExpanded = expandedId === `${inq.source}:${inq.id}`;
               return (
                 <div key={`${inq.source}:${inq.id}`} className="rounded-lg border border-border/70 bg-bg-light p-4">
@@ -2443,10 +2445,23 @@ function InquiriesPanel({ token }: { token: string }) {
                         <span className="text-xs text-text-gray">{new Date(inq.createdAt).toLocaleString("ru-RU")}</span>
                         {inq.source === "checkout" && <span className="text-xs font-medium text-text-dark">{inq.total.toLocaleString("ru-RU")} ₽</span>}
                       </div>
-                      <p className="font-medium text-text-dark">{inq.name}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-medium text-text-dark">{inq.name}</p>
+                        {mailto && (
+                          <a href={mailto} aria-label={`Написать клиенту ${inq.email} по заказу №${inq.id.slice(0, 8).toUpperCase()}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-primary px-3 py-1 text-sm text-primary hover:bg-primary hover:text-white transition-colors">
+                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <rect x="2" y="4" width="20" height="16" rx="3" />
+                              <path d="m3 6 9 7 9-7" />
+                            </svg>
+                            Написать
+                          </a>
+                        )}
+                      </div>
                       <div className="flex flex-wrap gap-3 text-sm">
                         {inq.phone && <a href={`tel:${inq.phone}`} className="text-primary hover:underline">{inq.phone}</a>}
-                        {inq.email && <a href={`mailto:${inq.email}`} className="text-primary hover:underline">{inq.email}</a>}
+                        {mailto && <a href={mailto} className="text-primary hover:underline">{inq.email}</a>}
+                        {inq.email && !mailto && <span className="text-xs text-text-gray">Проверьте email: {inq.email}</span>}
                         {!inq.email && <span className="text-xs text-text-light">Email не указан в исторической заявке</span>}
                       </div>
                       {inq.source === "checkout" && (
