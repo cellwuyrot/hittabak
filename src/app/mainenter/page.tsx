@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback, startTransition } from "react";
+import { useState, useEffect, useCallback, useRef, startTransition } from "react";
 import Link from "next/link";
-import { orderMailto } from "@/lib/orderMailto";
+import { orderMailDraft, type MailDraft } from "@/lib/orderMailDraft";
 
 type TabType =
   | "analytics"
@@ -1888,7 +1888,7 @@ const MAIL_FONT_OPTIONS = [
   { value: "'Courier New', Courier, monospace", label: "Courier New" },
 ];
 
-function MailPanel({ token }: { token: string }) {
+function MailPanel({ token, draft, onClose }: { token: string; draft?: MailDraft; onClose?: () => void }) {
   const [settings, setSettings] = useState<MailPanelSettings>(EMPTY_MAIL_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1897,9 +1897,17 @@ function MailPanel({ token }: { token: string }) {
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
   const [testEmail, setTestEmail] = useState("");
-  const [recipient, setRecipient] = useState("");
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
+  const [recipient, setRecipient] = useState(draft?.to ?? "");
+  const [subject, setSubject] = useState(draft?.subject ?? "");
+  const [body, setBody] = useState(draft?.message ?? "");
+  const [sent, setSent] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -1985,7 +1993,7 @@ function MailPanel({ token }: { token: string }) {
     if (!to) { setMessage("Укажите email получателя."); return; }
     if (action === "test") setTesting(true); else setSending(true);
     try {
-      if (!(await save())) return;
+      if (!draft && !(await save())) return;
       setMessage("");
       const response = await fetch("/api/admin/mail", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -1994,10 +2002,37 @@ function MailPanel({ token }: { token: string }) {
       const data = await response.json() as { error?: string };
       if (!response.ok) { setMessage(data.error || "Не удалось отправить письмо."); return; }
       setMessage(action === "test" ? "Тестовое письмо передано почтовому сервису." : "Письмо передано почтовому сервису.");
-      if (action === "send") { setSubject(""); setBody(""); }
+      if (action === "send") { setSubject(""); setBody(""); setSent(true); }
     } catch { setMessage("Ошибка соединения при отправке письма."); }
     finally { setTesting(false); setSending(false); }
   };
+
+  const composer = (
+    <fieldset disabled={sending} className="min-w-0 space-y-3">
+      <label className="block text-sm text-text-gray">Email получателя<input type="email" readOnly={!!draft} value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="customer@example.com" className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark read-only:bg-bg-light" /></label>
+      <label className="block text-sm text-text-gray">Тема<input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
+      <label className="block text-sm text-text-gray">Текст письма<textarea rows={draft ? 9 : 6} value={body} maxLength={10000} onChange={(event) => setBody(event.target.value)} placeholder="Введите текст письма..." className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
+      {body.length > 10000 && <p role="alert" className="text-sm text-danger">Сократите письмо до 10 000 символов.</p>}
+      <button type="button" onClick={() => void sendMail("send")} disabled={!settings.configured || sending || testing || saving || !subject.trim() || !body.trim() || body.length > 10000} className="bg-primary hover:bg-primary-dark disabled:opacity-50 text-white px-5 py-2.5 rounded-lg font-medium">{sending ? "Отправка..." : "Отправить письмо"}</button>
+    </fieldset>
+  );
+
+  if (draft) return (
+    <dialog ref={dialog} aria-labelledby="order-mail-title" onCancel={(event) => { event.preventDefault(); if (!sending) onClose?.(); }}
+      className="m-auto w-[min(40rem,94vw)] max-h-[90dvh] overflow-y-auto rounded-xl bg-bg-white p-5 shadow-xl backdrop:bg-black/40 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="order-mail-title" className="font-bold text-text-dark">Письмо клиенту</h2>
+        <button type="button" disabled={sending} onClick={onClose} className="text-sm text-primary hover:underline disabled:opacity-50">Закрыть</button>
+      </div>
+      {loading ? <p>Загрузка настроек почты...</p> : !sent && <>
+        {settings.configured ? <p className="text-sm text-text-gray">Отправитель — {settings.senderEmail}. Подпись магазина добавится автоматически.
+          {settings.attachments.length > 0 && ` Вложения: ${settings.attachments.map(file => file.filename).join(", ")}`}</p>
+          : !message && <p role="alert" className="text-sm text-danger">Почтовый сервис не настроен. Проверьте раздел «Почта».</p>}
+        {composer}
+      </>}
+      {message && <p role="status" className={sent ? "text-success" : "text-danger"}>{message}</p>}
+    </dialog>
+  );
 
   if (loading) return <p className="text-text-gray">Загрузка настроек почты...</p>;
 
@@ -2060,10 +2095,7 @@ function MailPanel({ token }: { token: string }) {
 
       <section className="bg-bg-white rounded-xl border border-border p-5 space-y-3">
         <div><h2 className="font-bold text-text-dark">Отправить письмо вручную</h2><p className="text-sm text-text-gray">Письмо отправится через тот же сервис, с выбранным шрифтом, подписью и настроенными вложениями. Входящая почта этим модулем не управляется.</p></div>
-        <label className="block text-sm text-text-gray">Email получателя<input type="email" value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="customer@example.com" className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
-        <label className="block text-sm text-text-gray">Тема<input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
-        <label className="block text-sm text-text-gray">Текст письма<textarea rows={6} value={body} maxLength={10000} onChange={(event) => setBody(event.target.value)} placeholder="Введите текст письма..." className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
-        <button type="button" onClick={() => void sendMail("send")} disabled={!settings.configured || sending || testing || saving} className="bg-primary hover:bg-primary-dark disabled:opacity-50 text-white px-5 py-2.5 rounded-lg font-medium">{sending ? "Отправка..." : "Отправить письмо"}</button>
+        {composer}
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -2251,6 +2283,7 @@ interface InquiryItem {
 }
 
 function InquiriesPanel({ token }: { token: string }) {
+  const [mailDraft, setMailDraft] = useState<MailDraft | null>(null);
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -2412,6 +2445,7 @@ function InquiriesPanel({ token }: { token: string }) {
         </button>
       </div>
       {loadError && <p role="alert" className="rounded-lg border border-danger/20 bg-danger/5 px-3 py-2 text-sm text-danger">{loadError}</p>}
+      {mailDraft && <MailPanel token={token} draft={mailDraft} onClose={() => setMailDraft(null)} />}
       {emailNotice && (
         <div
           role="status"
@@ -2429,7 +2463,7 @@ function InquiriesPanel({ token }: { token: string }) {
           <div className="space-y-3">
             {inquiries.map((inq) => {
               const items = parseItems(inq.items);
-              const mailto = orderMailto(inq, items, deliveryLabels[inq.deliveryMethod] || inq.deliveryMethod);
+              const draft = orderMailDraft(inq, items, deliveryLabels[inq.deliveryMethod] || inq.deliveryMethod);
               const isExpanded = expandedId === `${inq.source}:${inq.id}`;
               return (
                 <div key={`${inq.source}:${inq.id}`} className="rounded-lg border border-border/70 bg-bg-light p-4">
@@ -2447,21 +2481,21 @@ function InquiriesPanel({ token }: { token: string }) {
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium text-text-dark">{inq.name}</p>
-                        {mailto && (
-                          <a href={mailto} aria-label={`Написать клиенту ${inq.email} по заказу №${inq.id.slice(0, 8).toUpperCase()}`}
+                        {draft && (
+                          <button type="button" onClick={() => setMailDraft(draft)} aria-label={`Написать клиенту ${inq.email} по заказу №${inq.id.slice(0, 8).toUpperCase()}`}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-primary px-3 py-1 text-sm text-primary hover:bg-primary hover:text-white transition-colors">
                             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                               <rect x="2" y="4" width="20" height="16" rx="3" />
                               <path d="m3 6 9 7 9-7" />
                             </svg>
                             Написать
-                          </a>
+                          </button>
                         )}
                       </div>
                       <div className="flex flex-wrap gap-3 text-sm">
                         {inq.phone && <a href={`tel:${inq.phone}`} className="text-primary hover:underline">{inq.phone}</a>}
-                        {mailto && <a href={mailto} className="text-primary hover:underline">{inq.email}</a>}
-                        {inq.email && !mailto && <span className="text-xs text-text-gray">Проверьте email: {inq.email}</span>}
+                        {draft && <button type="button" onClick={() => setMailDraft(draft)} className="text-primary hover:underline">{inq.email}</button>}
+                        {inq.email && !draft && <span className="text-xs text-text-gray">Проверьте email: {inq.email}</span>}
                         {!inq.email && <span className="text-xs text-text-light">Email не указан в исторической заявке</span>}
                       </div>
                       {inq.source === "checkout" && (

@@ -7,17 +7,23 @@ interface OrderContact {
   total: number;
 }
 
-export function orderMailto(
+export interface MailDraft {
+  to: string;
+  subject: string;
+  message: string;
+}
+
+export function orderMailDraft(
   order: OrderContact,
   items: { productName: string; quantity: number; isPack: boolean }[],
   delivery?: string,
-) {
+): MailDraft | null {
   const email = order.email?.trim();
   if (!email || !/^[\p{L}\d._+'-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+$/u.test(email)) return null;
 
   const number = order.id.slice(0, 8).toUpperCase();
   const date = new Date(order.createdAt).toLocaleDateString("ru-RU");
-  const subject = `Заказ №${number} от ${date} — hittabak`;
+  const subject = `Заказ №${number} от ${date}`;
   const name = order.name.trim();
   const lines = [
     name ? `Здравствуйте, ${name}!` : "Здравствуйте!",
@@ -34,6 +40,5 @@ export function orderMailto(
     lines.push(`Итого: ${order.total.toLocaleString("ru-RU")} ₽`);
     if (delivery) lines.push(`Доставка: ${delivery}`);
   }
-  lines.push("", "С уважением,", "команда hittabak");
-  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\r\n"))}`;
+  return { to: email, subject, message: lines.join("\n").trim() };
 }
