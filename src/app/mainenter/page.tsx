@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, startTransition } from "react";
 import Link from "next/link";
 import { orderMailDraft, type MailDraft } from "@/lib/orderMailDraft";
+import { MAIL_SIGNATURE } from "@/lib/mailSignature";
 
 type TabType =
   | "analytics"
@@ -1868,7 +1869,6 @@ interface MailPanelSettings {
   emailSubject: string;
   emailHeading: string;
   emailIntro: string;
-  emailSignature: string;
   attachments: MailAttachmentItem[];
 }
 
@@ -1876,7 +1876,7 @@ const EMPTY_MAIL_SETTINGS: MailPanelSettings = {
   autoReplyOnOrderCompletion: true, configured: false, senderEmail: "", adminNotificationEmail: "",
   fontFamily: "Arial, Helvetica, sans-serif", fontSize: 15, storeName: "hittabak",
   emailSubject: "Ваш заказ завершён — спасибо за покупку!", emailHeading: "Спасибо за покупку!",
-  emailIntro: "Ваш заказ завершён. Спасибо, что выбрали hittabak!", emailSignature: "С уважением,", attachments: [],
+  emailIntro: "Ваш заказ завершён. Спасибо, что выбрали hittabak!", attachments: [],
 };
 
 const MAIL_FONT_OPTIONS = [
@@ -1939,7 +1939,7 @@ function MailPanel({ token, draft, onClose }: { token: string; draft?: MailDraft
           autoReplyOnOrderCompletion: settings.autoReplyOnOrderCompletion,
           fontFamily: settings.fontFamily, fontSize: settings.fontSize, storeName: settings.storeName,
           emailSubject: settings.emailSubject, emailHeading: settings.emailHeading,
-          emailIntro: settings.emailIntro, emailSignature: settings.emailSignature,
+          emailIntro: settings.emailIntro,
         }),
       });
       const data = await response.json() as MailPanelSettings & { error?: string };
@@ -2025,7 +2025,7 @@ function MailPanel({ token, draft, onClose }: { token: string; draft?: MailDraft
         <button type="button" disabled={sending} onClick={onClose} className="text-sm text-primary hover:underline disabled:opacity-50">Закрыть</button>
       </div>
       {loading ? <p>Загрузка настроек почты...</p> : !sent && <>
-        {settings.configured ? <p className="text-sm text-text-gray">Отправитель — {settings.senderEmail}. Подпись магазина добавится автоматически.
+        {settings.configured ? <p className="text-sm text-text-gray">Отправитель — {settings.senderEmail}. Подпись «{MAIL_SIGNATURE}» добавится автоматически.
           {settings.attachments.length > 0 && ` Вложения: ${settings.attachments.map(file => file.filename).join(", ")}`}</p>
           : !message && <p role="alert" className="text-sm text-danger">Почтовый сервис не настроен. Проверьте раздел «Почта».</p>}
         {composer}
@@ -2036,7 +2036,6 @@ function MailPanel({ token, draft, onClose }: { token: string; draft?: MailDraft
 
   if (loading) return <p className="text-text-gray">Загрузка настроек почты...</p>;
 
-  const previewSignature = [settings.emailSignature, settings.storeName].filter(Boolean).join("\n");
   const formatBytes = (size: number) => size < 1024 * 1024
     ? `${Math.max(1, Math.round(size / 1024))} КБ` : `${(size / (1024 * 1024)).toFixed(1)} МБ`;
 
@@ -2074,14 +2073,13 @@ function MailPanel({ token, draft, onClose }: { token: string; draft?: MailDraft
           <label className="block text-sm text-text-gray sm:col-span-2">Тема письма<input value={settings.emailSubject} maxLength={200} onChange={(event) => setSettings((current) => ({ ...current, emailSubject: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
           <label className="block text-sm text-text-gray sm:col-span-2">Заголовок письма<input value={settings.emailHeading} maxLength={200} onChange={(event) => setSettings((current) => ({ ...current, emailHeading: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /></label>
           <label className="block text-sm text-text-gray sm:col-span-2">Основной текст<textarea rows={3} value={settings.emailIntro} maxLength={2000} onChange={(event) => setSettings((current) => ({ ...current, emailIntro: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /><span className="block text-xs mt-1">Переменные: <code>{"{{name}}"}</code>, <code>{"{{orderNumber}}"}</code>, <code>{"{{storeName}}"}</code>.</span></label>
-          <label className="block text-sm text-text-gray sm:col-span-2">Подпись магазина<textarea rows={3} value={settings.emailSignature} maxLength={1500} onChange={(event) => setSettings((current) => ({ ...current, emailSignature: event.target.value }))} className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-text-dark" /><span className="block text-xs mt-1">Ниже подписи автоматически добавляются реквизиты и контакты из раздела «Данные продавца»: название продавца, ИНН/ОГРН/КПП, email, телефон, адрес и часы работы.</span></label>
         </div>
         <div className="rounded-lg border border-border p-4">
           <p className="text-xs uppercase tracking-wide text-text-gray mb-2">Предпросмотр оформления</p>
           <div className="rounded-md bg-white border border-border p-4 text-text-dark" style={{ fontFamily: settings.fontFamily, fontSize: `${settings.fontSize}px` }}>
             <p className="text-lg font-bold mb-4">{settings.storeName || "Название магазина"}</p><h3 className="text-2xl font-bold mb-3">{settings.emailHeading}</h3>
             <p className="whitespace-pre-wrap mb-3">{settings.emailIntro}</p><p className="text-sm text-text-gray">Ваш заказ №DEMO-123 завершён. Спасибо за покупку!</p>
-            <div className="border-t border-border mt-5 pt-4 whitespace-pre-wrap text-sm text-text-gray">{previewSignature}</div>
+            <div className="border-t border-border mt-5 pt-4 text-sm text-text-gray">{MAIL_SIGNATURE}</div>
           </div>
         </div>
       </section>

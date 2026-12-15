@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { MAIL_SIGNATURE } from "@/lib/mailSignature";
 import { getMailSettings, normalizeMailFontFamily, normalizeMailFontSize } from "@/lib/mailSettings";
 import { loadMailAttachmentContents, type MailAttachmentContent } from "@/lib/mailAttachments";
 
@@ -95,38 +95,7 @@ function renderMailText(value: string) {
 
 async function getMailPresentation() {
   const settings = await getMailSettings();
-  const seller = await prisma.sellerProfile.findUnique({
-    where: { id: "default" },
-    select: {
-      sellerName: true,
-      operatorName: true,
-      sellerInn: true,
-      sellerOgrn: true,
-      sellerKpp: true,
-      sellerEmail: true,
-      sellerPhone: true,
-      sellerWorkingHours: true,
-      sellerSupportEmail: true,
-      sellerSupportPhone: true,
-      sellerPostalAddress: true,
-      sellerLegalAddress: true,
-    },
-  });
-  const storeName = settings.storeName || seller?.sellerName || "hittabak";
-  const signature = settings.emailSignature.replaceAll("{{storeName}}", storeName);
-  const signatureLines = [
-    signature,
-    storeName,
-    seller?.sellerName && seller.sellerName !== storeName ? seller.sellerName : undefined,
-    seller?.operatorName ? `Оператор: ${seller.operatorName}` : undefined,
-    seller?.sellerInn ? `ИНН: ${seller.sellerInn}` : undefined,
-    seller?.sellerOgrn ? `ОГРН/ОГРНИП: ${seller.sellerOgrn}` : undefined,
-    seller?.sellerKpp ? `КПП: ${seller.sellerKpp}` : undefined,
-    seller?.sellerSupportEmail || seller?.sellerEmail,
-    seller?.sellerSupportPhone || seller?.sellerPhone,
-    seller?.sellerPostalAddress || seller?.sellerLegalAddress,
-    seller?.sellerWorkingHours ? `Часы работы: ${seller.sellerWorkingHours}` : undefined,
-  ].filter((line): line is string => typeof line === "string" && Boolean(line.trim()));
+  const storeName = settings.storeName || "hittabak";
   const attachments = await loadMailAttachmentContents(settings.attachmentsJson);
   return {
     settings,
@@ -134,7 +103,6 @@ async function getMailPresentation() {
     fontFamily: normalizeMailFontFamily(settings.fontFamily),
     fontSize: normalizeMailFontSize(settings.fontSize),
     storeName,
-    signatureHtml: signatureLines.map(renderMailText).map((line) => `<div>${line}</div>`).join(""),
   };
 }
 
@@ -142,7 +110,7 @@ function wrapBrandedEmail(content: string, presentation: Awaited<ReturnType<type
   return `<div style="font-family:${escapeHtml(presentation.fontFamily)};font-size:${presentation.fontSize}px;line-height:1.6;color:#242424;max-width:640px;margin:0 auto;padding:24px;">
     <div style="font-size:20px;font-weight:700;margin-bottom:20px;">${escapeHtml(presentation.storeName)}</div>
     ${content}
-    <div style="border-top:1px solid #e5e5e5;margin-top:28px;padding-top:16px;color:#555;">${presentation.signatureHtml}</div>
+    <div style="border-top:1px solid #e5e5e5;margin-top:28px;padding-top:16px;color:#555;">${escapeHtml(MAIL_SIGNATURE)}</div>
   </div>`;
 }
 

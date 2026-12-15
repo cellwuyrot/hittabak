@@ -1,6 +1,7 @@
 import { authorizeAdmin, adminDenied } from "@/lib/adminAuthorization";
 import { getMailTransportStatus, sendCustomEmail } from "@/lib/mail";
 import { getMailSettings, getMailAttachmentList, MAIL_FONT_FAMILIES, normalizeMailFontFamily, normalizeMailFontSize } from "@/lib/mailSettings";
+import { MAIL_SIGNATURE } from "@/lib/mailSignature";
 import { prisma } from "@/lib/prisma";
 
 const MAX_REQUEST_BYTES = 16_384;
@@ -14,7 +15,7 @@ function responseData(settings: Awaited<ReturnType<typeof getMailSettings>>) {
     emailSubject: settings.emailSubject,
     emailHeading: settings.emailHeading,
     emailIntro: settings.emailIntro,
-    emailSignature: settings.emailSignature,
+    emailSignature: MAIL_SIGNATURE,
     attachments: getMailAttachmentList(settings.attachmentsJson),
     ...getMailTransportStatus(),
   };
@@ -55,7 +56,6 @@ export async function PUT(request: Request) {
     ["emailSubject", 200],
     ["emailHeading", 200],
     ["emailIntro", 2000],
-    ["emailSignature", 1500],
   ] as const;
   for (const [field, maxLength] of textFields) {
     if (body[field] !== undefined && (typeof body[field] !== "string" || body[field].length > maxLength)) {
@@ -80,7 +80,6 @@ export async function PUT(request: Request) {
     emailSubject: body.emailSubject === undefined ? current.emailSubject : String(body.emailSubject).trim(),
     emailHeading: body.emailHeading === undefined ? current.emailHeading : String(body.emailHeading).trim(),
     emailIntro: body.emailIntro === undefined ? current.emailIntro : String(body.emailIntro).trim(),
-    emailSignature: body.emailSignature === undefined ? current.emailSignature : String(body.emailSignature).trim(),
   };
 
   const settings = await prisma.mailSettings.upsert({
