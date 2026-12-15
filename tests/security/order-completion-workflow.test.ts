@@ -87,7 +87,7 @@ test("admin mail settings control completion emails and status changes send only
     const savedSettings = await savedSettingsResponse.json() as { fontFamily: string; fontSize: number; storeName: string; emailSignature: string };
     assert.equal(savedSettings.fontSize, 17);
     assert.equal(savedSettings.storeName, "Hittabak Test Store");
-    assert.equal(savedSettings.emailSignature, "С заботой о вас,");
+    assert.equal(savedSettings.emailSignature, "С уважением, команда hittabak");
 
     const attachment = await saveMailAttachment(new File([Buffer.from("%PDF-1.7\ntest")], "order-guide.pdf"), []);
     savedAttachmentId = attachment.id;
@@ -117,11 +117,8 @@ test("admin mail settings control completion emails and status changes send only
     assert.match(lastEmailBody, /font-family:Georgia/);
     assert.match(lastEmailBody, /font-size:17px/);
     assert.match(lastEmailBody, /Hittabak Test Store/);
-    assert.match(lastEmailBody, /С заботой о вас/);
-    assert.match(lastEmailBody, /Юридическое название тест-магазина/);
-    assert.match(lastEmailBody, /ИНН: 7700000000/);
-    assert.match(lastEmailBody, /ОГРН\/ОГРНИП: 1027700000000/);
-    assert.match(lastEmailBody, /КПП: 770001001/);
+    assert.equal(lastEmailBody.match(/С уважением, команда hittabak/g)?.length, 1);
+    assert.doesNotMatch(lastEmailBody, /С заботой о вас|Юридическое название тест-магазина|7700000000|1027700000000|770001001/);
     assert.equal((lastProviderPayload.attachments as Array<{ filename: string }>)[0]?.filename, "order-guide.pdf");
     assert.equal(sentCount, 1);
 

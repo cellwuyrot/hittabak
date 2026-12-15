@@ -145,6 +145,7 @@ test("mail send supports attachments in provider payload and escapes manually co
     assert.ok(customPayload, "mail transport should capture the custom email payload");
     assert.doesNotMatch(String(customPayload.html), /<script>/);
     assert.match(String(customPayload.html), /&lt;script&gt;/);
+    assert.equal(String(customPayload.html).match(/С уважением, команда hittabak/g)?.length, 1);
   } finally {
     globalThis.fetch = oldFetch;
     for (const [key, value] of Object.entries(oldEnv)) {
