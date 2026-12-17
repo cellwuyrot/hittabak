@@ -6,14 +6,22 @@ import CatalogFilters from "@/components/CatalogFilters";
 import Pagination, { PER_PAGE } from "@/components/Pagination";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import Breadcrumbs from "@/components/Breadcrumbs";
-import { getCategoryHref, getDescendantIds, loadAllCategories } from "@/lib/catalogCategories";
+import { getCategoryHref, getDescendantIds, loadAllCategories, LEGACY_CATEGORY_TARGETS } from "@/lib/catalogCategories";
 
 
+import { findUniqueCategoryBySlug } from "@/lib/catalogSeo";
+import MobileFilterDrawer from "@/components/MobileFilterDrawer";
 import { serializeJsonLd } from "@/lib/serializeJsonLd";
 export const revalidate = 60;
+
+function withQuery(path: string, params: Record<string, string | undefined>) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (typeof value === "string" && value) query.set(key, value);
+  return query.size ? `${path}?${query}` : path;
+}
 
 async function resolveCategory(slugSegments: string[]) {
   const categories = await loadAllCategories();
@@ -62,12 +70,23 @@ async function CategoryContent({
   searchParams: Record<string, string | undefined>;
 }) {
   const resolved = await resolveCategory(slugSegments);
-  if (!resolved) notFound();
+  if (!resolved) {
+    const categories = await loadAllCategories();
+    const legacy = findUniqueCategoryBySlug(slugSegments.at(-1), categories);
+    if (!legacy) notFound();
+    permanentRedirect(withQuery(getCategoryHref(legacy.id, categories), searchParams));
+  }
   const { category, categories, path, children } = resolved;
   const fullCategory = await prisma.category.findUnique({ where: { id: category.id } });
   if (!fullCategory) notFound();
 
   const categoryPath = getCategoryHref(category.id, categories);
+  const targetSlug = LEGACY_CATEGORY_TARGETS[category.slug];
+  if (targetSlug) {
+    const target = categories.find((item) => item.slug === targetSlug);
+    const count = await prisma.product.count({ where: { categoryId: { in: getDescendantIds(category.id, categories) } } });
+    if (target && count === 0) permanentRedirect(withQuery(getCategoryHref(target.id, categories), searchParams));
+  }
 
   const sort = searchParams.sort || "popular";
   const priceFrom = searchParams.priceFrom ? Number(searchParams.priceFrom) : undefined;
@@ -104,10 +123,7 @@ async function CategoryContent({
   }
   if (brands && brands.length > 0) {
     andFilters.push({
-      OR: [
-        { brand: { in: brands } },
-        ...brands.map((b: string) => ({ name: { startsWith: b } })),
-      ],
+      brand: { in: brands },
     });
   }
   if (types && types.length > 0) andFilters.push({ productType: { in: types } });
@@ -203,6 +219,9 @@ async function CategoryContent({
         </div>
       )}
 
+      <div className="lg:hidden mb-4">
+        <MobileFilterDrawer brands={allBrands} productTypes={allTypes} colors={allColors} minPrice={minPrice} maxPrice={maxPrice} />
+      </div>
       <div className="flex gap-6">
         <div className="hidden lg:block w-72 flex-shrink-0">
           <CatalogFilters
@@ -223,7 +242,7 @@ async function CategoryContent({
             </p>
             <div className="flex items-center gap-2 text-sm">
               <span className="text-text-gray">Сортировка:</span>
-              <SortLinks current={sort} />
+              <SortLinks current={sort} searchParams={searchParams} />
             </div>
           </div>
 
@@ -266,7 +285,7 @@ async function CategoryContent({
   );
 }
 
-function SortLinks({ current }: { current: string }) {
+function SortLinks({ current, searchParams }: { current: string; searchParams: Record<string, string | undefined> }) {
   const sorts = [
     { key: "popular", label: "По популярности" },
     { key: "name", label: "По алфавиту" },
@@ -278,7 +297,7 @@ function SortLinks({ current }: { current: string }) {
       {sorts.map((s) => (
         <Link
           key={s.key}
-          href={`?sort=${s.key}`}
+          href={withQuery("", { ...searchParams, page: undefined, sort: s.key })}
           className={`px-3 py-1 rounded-md transition-colors ${
             current === s.key
               ? "bg-primary text-white"

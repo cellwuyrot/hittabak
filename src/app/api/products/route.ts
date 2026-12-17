@@ -41,7 +41,8 @@ export async function GET(request: NextRequest) {
   if (categorySlug) {
     const categories = await loadAllCategories();
     const cat = categories.find((item) => item.slug === categorySlug);
-    if (cat) where.categoryId = { in: getDescendantIds(cat.id, categories) };
+    if (!cat) return Response.json([], { status: 404 });
+    where.categoryId = { in: getDescendantIds(cat.id, categories) };
   }
   if (priceFrom || priceTo) {
     where.price = {};

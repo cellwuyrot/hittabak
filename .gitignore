@@ -70,3 +70,7 @@ yarn-error.log*
 
 # Private mail attachments (not publicly served)
 /storage/mail-attachments/
+
+# Catalog repair backups and Python cache
+*.db.catalog-backup-*
+__pycache__/

@@ -1,6 +1,7 @@
 import { authorizeAdmin, adminDenied } from "@/lib/adminAuthorization";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/slugify";
+import { classificationFromPath, getCategoryPathNodes, loadAllCategories, productCategoryError } from "@/lib/catalogCategories";
 import * as XLSX from "xlsx";
 
 /**
@@ -252,42 +253,6 @@ export async function PUT(request: Request) {
   }
 }
 
-function findCategoryId(
-  categories: Array<{ id: string; name: string; parentId: string | null }>,
-  categoryName: string,
-  brand: string,
-  productName: string,
-): string | undefined {
-  const requested = normalizeIdentity(categoryName);
-  const brandKey = normalizeIdentity(brand);
-  const productKey = normalizeIdentity(productName);
-  const isGenericColor = ["без цвета", "не указан", "без категории"].includes(requested);
-
-  if (requested && !isGenericColor) {
-    const matches = categories.filter((category) => normalizeIdentity(category.name) === requested);
-    if (matches.length === 1) return matches[0].id;
-    if (matches.length > 1) {
-      const brandMatch = matches.find((category) => {
-        const parent = categories.find((item) => item.id === category.parentId);
-        return parent && normalizeIdentity(parent.name).includes(brandKey);
-      });
-      return (brandMatch || matches[0]).id;
-    }
-  }
-
-  if (brandKey) {
-    const branded = categories.find((category) => {
-      const name = normalizeIdentity(category.name);
-      return name.includes(brandKey) && (name.includes("iqos iluma") || name.includes("стики"));
-    });
-    if (branded) return branded.id;
-  }
-  if (productKey.includes("terea")) {
-    return categories.find((category) => normalizeIdentity(category.name) === "стики terea для iqos iluma")?.id;
-  }
-  return categories.find((category) => normalizeIdentity(category.name) === "стики для нагревателей")?.id;
-}
-
 // POST — merge/replace mapped columns. Identity is resolved before any fields
 // are changed, so existing order/review/cart relations keep the same Product ID.
 export async function POST(request: Request) {
@@ -308,19 +273,11 @@ export async function POST(request: Request) {
   const validRows = products.filter((row) => row && !isBlank(row.name));
   if (validRows.length === 0) return Response.json({ error: "Не найдено строк с названием товара" }, { status: 400 });
 
-  const categories = await prisma.category.findMany({ select: { id: true, name: true, parentId: true, order: true } });
-  const categoryByName = new Map(categories.map((category) => [normalizeIdentity(category.name), category.id]));
-  let nextCategoryOrder = categories.length ? Math.max(...categories.map((category) => category.order)) + 1 : 0;
-  const sections = [...new Set(validRows.map((row) => asText(row.section)).filter(Boolean))];
-  for (const section of sections) {
-    const key = normalizeIdentity(section);
-    if (categoryByName.has(key)) continue;
-    const created = await prisma.category.create({
-      data: { name: section, slug: `${slugify(section)}-${Date.now().toString(36)}`, order: nextCategoryOrder++ },
-    });
-    categoryByName.set(key, created.id);
-    categories.push({ ...created, order: created.order });
-  }
+  // Never create top-level categories as a side effect of a workbook import.
+  const categories = await loadAllCategories();
+  const validCategories = categories.filter((category) =>
+    !productCategoryError(getCategoryPathNodes(category.id, categories), categories),
+  );
 
   const existing = await prisma.product.findMany({
     select: {
@@ -393,15 +350,23 @@ export async function POST(request: Request) {
     }
 
     const targetCategoryName = asText(row.section) || asText(row.categoryName);
-    const requestedCategoryId = targetCategoryName && normalizeIdentity(targetCategoryName) !== "без цвета"
-      ? categoryByName.get(normalizeIdentity(targetCategoryName))
-      : undefined;
-    const categoryId = requestedCategoryId || oldProduct?.categoryId || findCategoryId(categories, targetCategoryName, asText(row.brand), name);
+    const requested = normalizeIdentity(targetCategoryName);
+    const generic = !requested || ["без цвета", "не указан", "без категории"].includes(requested);
+    const currentPath = oldProduct ? getCategoryPathNodes(oldProduct.categoryId, categories) : [];
+    const matches = generic ? [] : validCategories.filter((category) =>
+      normalizeIdentity(category.name) === requested || normalizeIdentity(category.slug) === requested,
+    );
+    // An existing product keeps its more-specific category if the workbook
+    // names one of its ancestors; ambiguous names are not guessed.
+    const retain = oldProduct && !productCategoryError(currentPath, categories) &&
+      (generic || currentPath.some((category) => normalizeIdentity(category.name) === requested || normalizeIdentity(category.slug) === requested));
+    const categoryId = retain ? oldProduct.categoryId : matches.length === 1 ? matches[0].id : undefined;
     if (!categoryId) {
-      errors.push(`Строка ${index + 1}: не найдена категория для товара «${name}». Создайте категорию или укажите раздел.`);
+      errors.push(`Строка ${index + 1}: не найдена однозначная категория для «${name}». Укажите существующую модель, бренд или slug.`);
       skipped++;
       continue;
     }
+    const derived = classificationFromPath(getCategoryPathNodes(categoryId, categories));
 
     const data: Record<string, unknown> = {
       categoryId,
@@ -426,6 +391,10 @@ export async function POST(request: Request) {
       }
     }
 
+    if (derived.productType) {
+      data.productType = derived.productType;
+      data.brand = derived.brand;
+    }
     const requestedOldPrice = parseNumber(row.oldPrice);
     if (row.oldPrice !== undefined && (!isBlank(row.oldPrice) || replaceEmptyFields)) {
       data.oldPrice = requestedOldPrice ?? null;
@@ -491,9 +460,9 @@ export async function POST(request: Request) {
             imageAlt: asText(row.imageAlt),
             availabilityText: asText(row.availabilityText),
             inStock: Math.max(0, Math.trunc(parseNumber(row.inStock) ?? 0)),
-            brand: asText(row.brand),
+            brand: derived.brand || asText(row.brand),
             color: asText(row.color),
-            productType: asText(row.productType),
+            productType: derived.productType || asText(row.productType),
             country: asText(row.country),
             barcode,
             code,

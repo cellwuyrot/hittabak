@@ -358,7 +358,12 @@ export default function AdminPage() {
     e.preventDefault();
     const method = editingProd ? "PUT" : "POST";
     const body = editingProd ? { id: editingProd.id, ...prodForm } : prodForm;
-    await fetch("/api/admin/products", { method, headers: hdrs(), body: JSON.stringify(body) });
+    const res = await fetch("/api/admin/products", { method, headers: hdrs(), body: JSON.stringify(body) });
+    if (!res.ok) {
+      const data = await res.json();
+      alert(data.error || "Не удалось сохранить товар");
+      return;
+    }
     setProdForm({ name: "", slug: "", description: "", price: "", oldPrice: "", image: "", image2: "", image3: "", image4: "", inStock: "0", packSize: "", expirationDate: "", brand: "", color: "", productType: "", categoryId: "", isFeatured: false, tags: "", metaTitle: "", metaDescription: "", country: "", barcode: "", code: "", weight: "", volume: "", seoH1: "", flavorProfile: "", strength: "", productFormat: "", compatibility: "", searchQueries: "", imageAlt: "", availabilityText: "" });
     setEditingProd(null); fetchData();
   };
@@ -407,11 +412,16 @@ export default function AdminPage() {
 
   const bulkAssignCategory = async () => {
     if (selectedProducts.size === 0 || !bulkCategoryId) return;
-    await fetch("/api/admin/products", {
+    const res = await fetch("/api/admin/products", {
       method: "PUT",
       headers: hdrs(),
       body: JSON.stringify({ ids: Array.from(selectedProducts), categoryId: bulkCategoryId }),
     });
+    if (!res.ok) {
+      const data = await res.json();
+      alert(data.error || "Не удалось перенести товары");
+      return;
+    }
     setSelectedProducts(new Set());
     setBulkCategoryId("");
     fetchData();

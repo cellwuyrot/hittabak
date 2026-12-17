@@ -36,11 +36,11 @@ export async function GET() {
         });
       }
       // Compatibility with the old two-level catalog: products may be assigned directly to a model.
-      if (brandModels.length === 0) {
-        const direct = products.filter((product) => product.categoryId === brand.id);
+      const direct = products.filter((product) => product.categoryId === brand.id);
+      if (direct.length > 0) {
         models.push({ name: brand.name, slug: brand.slug, href: getCategoryHref(brand.id, categories), products: direct.map(({ name, slug, color, image }) => ({ name, slug, color, image })) });
       }
-      deviceBrands.push({ name: brand.name, href: getCategoryHref(brand.id, categories), models });
+      if (models.some((model) => model.products.length > 0)) deviceBrands.push({ name: brand.name, href: getCategoryHref(brand.id, categories), models: models.filter((model) => model.products.length > 0) });
     }
   }
 
@@ -48,7 +48,7 @@ export async function GET() {
     for (const brand of children.get(stickRoot.id) || []) {
       const ids = getDescendantIds(brand.id, categories);
       const count = await prisma.product.count({ where: { categoryId: { in: ids } } });
-      stickBrands.push({ name: brand.name.replace(/^Стики\s+/i, "").replace(/\s+для\s.+$/i, ""), slug: brand.slug, href: getCategoryHref(brand.id, categories), count });
+      if (count > 0) stickBrands.push({ name: brand.name.replace(/^Стики\s+/i, "").replace(/\s+для\s.+$/i, ""), slug: brand.slug, href: getCategoryHref(brand.id, categories), count });
     }
     stickBrands.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
   }
