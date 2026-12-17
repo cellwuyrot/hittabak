@@ -75,6 +75,8 @@ export default function CatalogFilters({
 
   const applyFilters = () => {
     const params = new URLSearchParams();
+    const search = searchParams.get("search");
+    if (search) params.set("search", search);
     if (priceFrom > minPrice) params.set("priceFrom", String(priceFrom));
     if (priceTo < maxPrice) params.set("priceTo", String(priceTo));
     if (selectedBrands.length > 0) params.set("brands", selectedBrands.join(","));
@@ -154,7 +156,7 @@ export default function CatalogFilters({
                   onChange={() => toggleFilter(type, selectedTypes, setSelectedTypes)}
                   className="accent-primary rounded"
                 />
-                {type}
+                {type === "device" ? "Устройства" : type === "stick" ? "Стики" : type}
               </label>
             ))}
           </div>

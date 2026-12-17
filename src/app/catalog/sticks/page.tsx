@@ -1,9 +1,10 @@
+import { redirect } from "next/navigation";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
-import { findCatalogRoot, getDescendantIds, loadAllCategories } from "@/lib/catalogCategories";
+import { findCatalogRoot, getCategoryHref, getDescendantIds, loadAllCategories } from "@/lib/catalogCategories";
 
 export const metadata: Metadata = {
   title: "Стики — hittabak",
@@ -12,9 +13,15 @@ export const metadata: Metadata = {
 
 export const revalidate = 60;
 
-export default async function SticksPage() {
+export default async function SticksPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const categories = await loadAllCategories();
   const root = findCatalogRoot(categories, "stick");
+  if (root && root.slug !== "sticks") {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(await searchParams)) if (typeof value === "string") query.set(key, value);
+    const href = getCategoryHref(root.id, categories);
+    redirect(query.size ? `${href}?${query}` : href);
+  }
   const categoryIds = root ? getDescendantIds(root.id, categories) : [];
   const products = await prisma.product.findMany({
     where: { OR: [{ productType: "stick" }, ...(categoryIds.length ? [{ categoryId: { in: categoryIds } }] : [])] },

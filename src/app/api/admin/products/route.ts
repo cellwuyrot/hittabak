@@ -1,7 +1,7 @@
 import { authorizeAdmin, adminDenied } from "@/lib/adminAuthorization";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/slugify";
-import { classificationFromPath, getCategoryPathNodes, loadAllCategories } from "@/lib/catalogCategories";
+import { classificationFromPath, getCategoryPathNodes, loadAllCategories, productCategoryError } from "@/lib/catalogCategories";
 
 const PRODUCT_TEXT_FIELDS = [
   "description", "image", "image2", "image3", "image4", "brand", "color", "productType", "country",
@@ -87,8 +87,10 @@ export async function POST(request: Request) {
     parsedWeight === undefined || parsedVolume === undefined) {
     return Response.json({ error: "Проверьте цену, остаток, количество в упаковке, вес и объём" }, { status: 400 });
   }
-  const categoryPath = getCategoryPathNodes(body.categoryId, await loadAllCategories());
-  if (categoryPath.length === 0) return Response.json({ error: "Категория не найдена" }, { status: 400 });
+  const categories = await loadAllCategories();
+  const categoryPath = getCategoryPathNodes(body.categoryId, categories);
+  const categoryError = productCategoryError(categoryPath, categories);
+  if (categoryError) return Response.json({ error: categoryError }, { status: 400 });
   const derived = classificationFromPath(categoryPath);
   const baseSlug = cleanSlug(body.slug, normalizedName);
   const slug = await uniqueSlug(baseSlug);
@@ -109,9 +111,9 @@ export async function POST(request: Request) {
       weight: parsedWeight,
       volume: parsedVolume,
       expirationDate: typeof body.expirationDate === "string" ? body.expirationDate : "",
-      brand: (typeof body.brand === "string" && body.brand.trim()) || derived.brand || "",
+      brand: derived.brand || (typeof body.brand === "string" && body.brand.trim()) || "",
       color: (typeof body.color === "string" && body.color.trim()) || derived.color || "",
-      productType: (typeof body.productType === "string" && body.productType.trim()) || derived.productType || "",
+      productType: derived.productType || (typeof body.productType === "string" && body.productType.trim()) || "",
       country: typeof body.country === "string" ? body.country : "",
       barcode: typeof body.barcode === "string" ? body.barcode : "",
       code: typeof body.code === "string" ? body.code : "",
@@ -153,9 +155,15 @@ export async function PUT(request: Request) {
     if (!Array.isArray(body.ids) || body.ids.some((id: unknown) => typeof id !== "string") || typeof body.categoryId !== "string") {
       return Response.json({ error: "Некорректный список товаров или категория" }, { status: 400 });
     }
-    const targetCategory = await prisma.category.findUnique({ where: { id: body.categoryId }, select: { id: true } });
-    if (!targetCategory) return Response.json({ error: "Категория не найдена" }, { status: 400 });
-    const result = await prisma.product.updateMany({ where: { id: { in: body.ids } }, data: { categoryId: body.categoryId } });
+    const categories = await loadAllCategories();
+    const path = getCategoryPathNodes(body.categoryId, categories);
+    const error = productCategoryError(path, categories);
+    if (error) return Response.json({ error }, { status: 400 });
+    const derived = classificationFromPath(path);
+    const result = await prisma.product.updateMany({
+      where: { id: { in: body.ids } },
+      data: { categoryId: body.categoryId, ...(derived.productType ? { productType: derived.productType, brand: derived.brand } : {}) },
+    });
     return Response.json({ success: true, updated: result.count });
   }
 
@@ -179,8 +187,10 @@ export async function PUT(request: Request) {
     return Response.json({ error: "Проверьте цену, остаток, количество в упаковке, вес и объём" }, { status: 400 });
   }
 
-  const categoryPath = getCategoryPathNodes(body.categoryId, await loadAllCategories());
-  if (categoryPath.length === 0) return Response.json({ error: "Категория не найдена" }, { status: 400 });
+  const categories = await loadAllCategories();
+  const categoryPath = getCategoryPathNodes(body.categoryId, categories);
+  const categoryError = productCategoryError(categoryPath, categories);
+  if (categoryError) return Response.json({ error: categoryError }, { status: 400 });
   const derived = classificationFromPath(categoryPath);
   const oldProduct = await prisma.product.findUnique({ where: { id: body.id }, select: { id: true, slug: true } });
   if (!oldProduct) return Response.json({ error: "Товар не найден" }, { status: 404 });
@@ -204,9 +214,9 @@ export async function PUT(request: Request) {
       weight: parsedWeight,
       volume: parsedVolume,
       expirationDate: typeof body.expirationDate === "string" ? body.expirationDate : "",
-      brand: (typeof body.brand === "string" && body.brand.trim()) || derived.brand || "",
+      brand: derived.brand || (typeof body.brand === "string" && body.brand.trim()) || "",
       color: (typeof body.color === "string" && body.color.trim()) || derived.color || "",
-      productType: (typeof body.productType === "string" && body.productType.trim()) || derived.productType || "",
+      productType: derived.productType || (typeof body.productType === "string" && body.productType.trim()) || "",
       country: typeof body.country === "string" ? body.country : "",
       barcode: typeof body.barcode === "string" ? body.barcode : "",
       code: typeof body.code === "string" ? body.code : "",

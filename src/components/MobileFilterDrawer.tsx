@@ -44,6 +44,8 @@ export default function MobileFilterDrawer({
 
   const apply = () => {
     const params = new URLSearchParams();
+    const search = searchParams.get("search");
+    if (search) params.set("search", search);
     if (priceFrom > minPrice) params.set("priceFrom", String(priceFrom));
     if (priceTo < maxPrice) params.set("priceTo", String(priceTo));
     if (selectedBrands.length > 0) params.set("brands", selectedBrands.join(","));
@@ -117,7 +119,7 @@ export default function MobileFilterDrawer({
                       <label key={type} className="flex items-center gap-2 text-sm text-text-gray">
                         <input type="checkbox" checked={selectedTypes.includes(type)}
                           onChange={() => toggle(type, selectedTypes, setSelectedTypes)} className="accent-primary rounded" />
-                        {type}
+                        {type === "device" ? "Устройства" : type === "stick" ? "Стики" : type}
                       </label>
                     ))}
                   </div>

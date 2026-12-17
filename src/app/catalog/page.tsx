@@ -8,6 +8,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
 import Breadcrumbs from "@/components/Breadcrumbs";
+import { LEGACY_CATEGORY_TARGETS } from "@/lib/catalogCategories";
 import { buildCategoryTreeWithCounts, type CategoryTreeNode, type CategoryTreeRow } from "@/lib/categoryTree";
 
 
@@ -139,7 +140,7 @@ async function CatalogContent({ searchParams }: { searchParams: Record<string, s
           </p>
           <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm">
             <span className="text-text-gray hidden sm:inline">Сортировка:</span>
-            <SortLinks current={sort} />
+            <SortLinks current={sort} searchParams={searchParams} />
           </div>
         </div>
 
@@ -192,7 +193,7 @@ function CategoryNavigation({
 }) {
   return (
     <ul className={`${depth > 0 ? "ml-3 mt-1 border-l border-border pl-3" : ""} space-y-1`}>
-      {categories.map((category) => {
+      {categories.filter((category) => category.productCount > 0 || !LEGACY_CATEGORY_TARGETS[category.slug]).map((category) => {
         const path = [...parentSlugs, category.slug];
         return (
           <li key={category.id}>
@@ -213,7 +214,7 @@ function CategoryNavigation({
   );
 }
 
-function SortLinks({ current }: { current: string }) {
+function SortLinks({ current, searchParams }: { current: string; searchParams: Record<string, string | undefined> }) {
   const sorts = [
     { key: "popular", label: "По популярности" },
     { key: "name", label: "По алфавиту" },
@@ -225,7 +226,7 @@ function SortLinks({ current }: { current: string }) {
       {sorts.map((s) => (
         <Link
           key={s.key}
-          href={`?sort=${s.key}`}
+          href={`?${new URLSearchParams(Object.entries({ ...searchParams, page: undefined, sort: s.key }).filter((entry): entry is [string, string] => typeof entry[1] === "string"))}`}
           className={`px-2 sm:px-3 py-1 rounded-md transition-colors text-xs sm:text-sm ${
             current === s.key
               ? "bg-primary text-white"
