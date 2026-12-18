@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function PrivacyPage() {
   const seller = await getSellerProfile();
   const operatorName = seller.operatorName || seller.sellerName;
-  const contactEmail = seller.sellerSupportEmail || seller.sellerEmail || "info@hittabak.ru";
+  const contactEmail = seller.sellerSupportEmail || seller.sellerEmail || "hittabak@hittabak.ru";
 
   return (
     <>
@@ -28,12 +28,12 @@ export default async function PrivacyPage() {
             <section>
               <h2 className="text-base font-bold text-text-dark mb-2">1. Общие положения и сведения об операторе</h2>
               <p>1.1. Настоящая Политика определяет порядок и условия обработки персональных данных посетителей сайта hittabak.ru (далее — Сайт) и меры, принимаемые для их защиты. Политика подготовлена с учётом Федерального закона от 27.07.2006 № 152-ФЗ «О персональных данных» и иных применимых нормативных актов Российской Федерации.</p>
-              <p className="mt-2">1.2. Оператор персональных данных: {operatorName || "Индивидуальный предприниматель Ковалёв Денис Олегович"}.</p>
-              <p className="mt-2">ИНН: {seller.sellerInn || "502487890935"}. ОГРНИП: {seller.sellerOgrn || "323502388379908"}.</p>
-              <p className="mt-2">Регион: {seller.sellerRegion || "Московская область, г. Красногорск"}.</p>
-              {seller.sellerLegalAddress && <p className="mt-2">Адрес для корреспонденции и юридически значимых сообщений: {seller.sellerLegalAddress}.</p>}
-              {seller.sellerPostalAddress && <p className="mt-2">Почтовый адрес: {seller.sellerPostalAddress}.</p>}
-              <p className="mt-2">{seller.sellerOkved || "Основной ОКВЭД: 47.26. Дополнительные ОКВЭД: 47.11 и 46.35."}</p>
+              {operatorName && <p className="mt-2">1.2. Оператор персональных данных: {operatorName}.</p>}
+              {seller.sellerInn && <p className="mt-2">ИНН: {seller.sellerInn}.</p>}
+              {seller.sellerOgrn && <p className="mt-2">ОГРН: {seller.sellerOgrn}.</p>}
+              {seller.sellerRegion && <p className="mt-2">Регион: {seller.sellerRegion}.</p>}
+              {seller.sellerLegalAddress && <p className="mt-2">Юридический адрес: {seller.sellerLegalAddress}.</p>}
+              <p className="mt-2">Адрес для корреспонденции: Складочная улица, 1с18.</p>
               <p className="mt-2">Контактный адрес электронной почты: <a className="text-primary hover:underline" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>
               <p className="mt-2">1.3. Оператор определяет цели и состав обработки персональных данных, а также действия, совершаемые с ними. Политика применяется к данным, которые Оператор получает при посещении Сайта, использовании его функций и самостоятельном направлении обращений через формы.</p>
               <p className="mt-2">1.4. Настоящая Политика не является согласием на обработку персональных данных. Когда для конкретной операции основанием должно выступать согласие, оно запрашивается отдельно от иных документов и информации в форме, позволяющей подтвердить его получение.</p>
@@ -63,13 +63,14 @@ export default async function PrivacyPage() {
                 <li>обеспечение работы Сайта, его каталога, корзины, личного кабинета и пользовательских функций;</li>
                 <li>приём, регистрация, рассмотрение и обработка обращений, заявок и запросов на обратную связь;</li>
                 <li>связь с Пользователем по указанным им контактам, уточнение содержания обращения и предоставление ответа;</li>
+                <li>изучение спроса на основании обращений и отправка новостей по добровольной подписке;</li>
                 <li>создание и обслуживание учётной записи, подтверждение email, восстановление доступа и защита аккаунта;</li>
                 <li>обработка отзывов и пользовательских сообщений, предотвращение злоупотреблений и спама;</li>
                 <li>обеспечение информационной безопасности, выявление технических сбоев и защита Сайта от автоматизированных и неправомерных запросов;</li>
                 <li>ведение статистики посещений, анализ работы страниц и улучшение структуры и удобства Сайта;</li>
                 <li>исполнение обязанностей, возложенных на Оператора законодательством Российской Федерации.</li>
               </ul>
-              <p className="mt-2">Оператор не использует контактные данные для рекламных email-рассылок без самостоятельного и надлежащим образом оформленного согласия, если такое согласие требуется законом.</p>
+              <p className="mt-2">При подписке на новости сохраняются email и дата согласия. Для отказа от рассылки напишите на <a className="text-primary hover:underline" href="mailto:hittabak@hittabak.ru">hittabak@hittabak.ru</a> с адреса подписки.</p>
             </section>
 
             <section>
@@ -125,7 +126,7 @@ export default async function PrivacyPage() {
               <h2 className="text-base font-bold text-text-dark mb-2">10. Изменение Политики и контакты</h2>
               <p>10.1. Оператор вправе обновлять Политику при изменении законодательства, функций Сайта или порядка обработки данных. Актуальная редакция размещается по адресу <a className="text-primary hover:underline" href="https://hittabak.ru/privacy">https://hittabak.ru/privacy</a>.</p>
               <p className="mt-2">10.2. По вопросам обработки персональных данных можно обратиться по электронной почте: <a className="text-primary hover:underline" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>
-              <p className="mt-2">Оператор: {operatorName || "Индивидуальный предприниматель Ковалёв Денис Олегович"}, ИНН {seller.sellerInn || "502487890935"}, ОГРНИП {seller.sellerOgrn || "323502388379908"}.</p>
+              {operatorName && <p className="mt-2">Оператор: {operatorName}.</p>}
             </section>
           </div>
         </div>

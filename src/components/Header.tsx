@@ -12,7 +12,7 @@ interface SimpleNavItem {
 }
 
 const staticNavItems: SimpleNavItem[] = [
-  { label: "Где купить", href: "/stores" },
+  { label: "Как мы работаем", href: "/stores" },
   { label: "Новости", href: "/news" },
   { label: "О нас", href: "/about" },
   { label: "Контакты", href: "/contacts" },

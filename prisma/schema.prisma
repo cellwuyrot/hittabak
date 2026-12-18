@@ -15,6 +15,7 @@ model Admin {
 }
 
 model SiteSettings {
+  managerTelegram String @default("")
   id                                String  @id @default("default")
   disableUserEmailVerification      Boolean @default(false)
   disableCheckoutEmailVerification  Boolean @default(false)
@@ -430,6 +431,13 @@ model ContactMessage {
   status    String   @default("new")
   createdAt DateTime @default(now())
   retentionUntil DateTime?
+  notificationSentAt DateTime?
+  notificationAttemptAt DateTime?
+}
+
+model NewsletterSubscriber {
+  email String @id
+  consentedAt DateTime @default(now())
 }
 
 model Referral {

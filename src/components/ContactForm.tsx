@@ -29,8 +29,8 @@ export default function ContactForm() {
   if (status === "sent") {
     return (
       <div className="bg-success/10 text-success rounded-xl p-6 text-center">
-        <p className="font-bold">Сообщение отправлено!</p>
-        <p className="text-sm mt-1">Мы свяжемся с вами в ближайшее время</p>
+        <p className="font-bold">Обращение принято</p>
+        <p className="text-sm mt-1">Ответим на указанный email.</p>
       </div>
     );
   }

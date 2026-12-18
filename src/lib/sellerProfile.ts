@@ -60,15 +60,10 @@ export async function getSellerProfile(): Promise<SellerProfile> {
   const profile = { ...EMPTY_PROFILE, ...settings, ...businessDetails };
   return {
     ...profile,
-    sellerName: profile.sellerName || "Индивидуальный предприниматель Ковалёв Денис Олегович",
-    operatorName: profile.operatorName || profile.sellerName || "Индивидуальный предприниматель Ковалёв Денис Олегович",
-    sellerInn: profile.sellerInn || "502487890935",
-    sellerOgrn: profile.sellerOgrn || "323502388379908",
-    sellerEmail: profile.sellerEmail || "info@hittabak.ru",
-    sellerSupportEmail: profile.sellerSupportEmail || profile.sellerEmail || "info@hittabak.ru",
+    operatorName: profile.operatorName || profile.sellerName,
+    sellerEmail: profile.sellerEmail || "hittabak@hittabak.ru",
+    sellerSupportEmail: profile.sellerSupportEmail || profile.sellerEmail || "hittabak@hittabak.ru",
     sellerWorkingHours: profile.sellerWorkingHours || "Приём заявок на сайте — круглосуточно. Связь менеджера: понедельник–пятница, 10:00–19:00 (МСК), кроме официальных праздничных дней.",
-    sellerRegion: profile.sellerRegion || "Московская область, г. Красногорск",
-    sellerOkved: profile.sellerOkved || "Основной ОКВЭД: 47.26 — торговля розничная табачными изделиями в специализированных магазинах. Дополнительные ОКВЭД: 47.11 — розничная торговля в неспециализированных магазинах; 46.35 — оптовая торговля табачными изделиями.",
     sellerPhone: "",
     sellerSupportPhone: "",
   };
