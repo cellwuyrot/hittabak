@@ -20,8 +20,8 @@ export const dynamic = "force-dynamic";
 
 export default async function TermsPage() {
   const seller = await getSellerProfile();
-  const sellerName = seller.sellerName || "Индивидуальный предприниматель Ковалёв Денис Олегович";
-  const contactEmail = seller.sellerSupportEmail || seller.sellerEmail || "info@hittabak.ru";
+  const sellerName = seller.sellerName;
+  const contactEmail = seller.sellerSupportEmail || seller.sellerEmail || "hittabak@hittabak.ru";
 
   return (
     <>
@@ -34,7 +34,7 @@ export default async function TermsPage() {
           <div className="bg-bg-white rounded-xl border border-border p-5 sm:p-8 prose max-w-none text-text-gray space-y-6">
             <section>
               <h2 className="text-lg font-bold text-text-dark">1. Общие положения</h2>
-              <p className="text-sm leading-relaxed">Настоящее Пользовательское соглашение (далее — Соглашение) определяет правила доступа и использования сайта hittabak.ru (далее — Сайт). Сайт администрируется {sellerName} (далее — Администратор). Используя Сайт, Пользователь подтверждает, что ознакомился с Соглашением и обязуется соблюдать его условия.</p>
+              <p className="text-sm leading-relaxed">Настоящее Пользовательское соглашение (далее — Соглашение) определяет правила доступа и использования сайта hittabak.ru (далее — Сайт). {sellerName && <>Сайт администрируется {sellerName} (далее — Администратор). </>} Используя Сайт, Пользователь подтверждает, что ознакомился с Соглашением и обязуется соблюдать его условия.</p>
               <p className="text-sm leading-relaxed mt-2">Если Пользователь не согласен с условиями Соглашения, он должен прекратить использование Сайта. Соглашение не ограничивает права потребителей и иные права, которые не могут быть ограничены договором в силу законодательства Российской Федерации.</p>
               <p className="text-sm leading-relaxed mt-2">Администратор вправе изменять Соглашение. Новая редакция действует с момента публикации, если в ней не указано иное.</p>
             </section>
@@ -42,14 +42,13 @@ export default async function TermsPage() {
             <section>
               <h2 className="text-lg font-bold text-text-dark">2. Сведения об Администраторе</h2>
               <div className="text-sm leading-relaxed space-y-1">
-                <p>{sellerName}</p>
-                <p>ИНН: {seller.sellerInn || "502487890935"}</p>
-                <p>ОГРНИП: {seller.sellerOgrn || "323502388379908"}</p>
+                {sellerName && <p>{sellerName}</p>}
+                {seller.sellerInn && <p>ИНН: {seller.sellerInn}</p>}
+                {seller.sellerOgrn && <p>ОГРН: {seller.sellerOgrn}</p>}
                 {seller.sellerRegion && <p>Регион: {seller.sellerRegion}</p>}
-                {seller.sellerLegalAddress && <p>Адрес для корреспонденции и юридически значимых сообщений: {seller.sellerLegalAddress}</p>}
-                {seller.sellerPostalAddress && <p>Почтовый адрес: {seller.sellerPostalAddress}</p>}
-                <p>{seller.sellerOkved || "Основной ОКВЭД: 47.26 — торговля розничная табачными изделиями в специализированных магазинах. Дополнительные ОКВЭД: 47.11 — розничная торговля в неспециализированных магазинах; 46.35 — оптовая торговля табачными изделиями."}</p>
-                <p>Email: <a className="text-primary hover:underline" href={`mailto:${seller.sellerEmail || "info@hittabak.ru"}`}>{seller.sellerEmail || "info@hittabak.ru"}</a></p>
+                {seller.sellerLegalAddress && <p>Юридический адрес: {seller.sellerLegalAddress}</p>}
+                <p>Адрес для корреспонденции: Складочная улица, 1с18</p>
+                <p>Email: <a className="text-primary hover:underline" href={`mailto:${seller.sellerEmail || "hittabak@hittabak.ru"}`}>{seller.sellerEmail || "hittabak@hittabak.ru"}</a></p>
                 {seller.sellerWorkingHours && <p>Режим обработки обращений: {seller.sellerWorkingHours}</p>}
                 <p>Телефон для публичных обращений не указан. Связь осуществляется по электронной почте и через предусмотренные на Сайте формы.</p>
               </div>
@@ -115,7 +114,7 @@ export default async function TermsPage() {
             <section>
               <h2 className="text-lg font-bold text-text-dark">12. Заключительные положения</h2>
               <p className="text-sm leading-relaxed">Если отдельное положение Соглашения будет признано недействительным, это не влияет на действие остальных положений. К отношениям, связанным с использованием Сайта, применяется законодательство Российской Федерации.</p>
-              <p className="text-sm leading-relaxed mt-2">Администратор: {sellerName}. ИНН: {seller.sellerInn || "502487890935"}. ОГРНИП: {seller.sellerOgrn || "323502388379908"}. Email: <a className="text-primary hover:underline" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>
+              <p className="text-sm leading-relaxed mt-2">{sellerName && <>Администратор: {sellerName}. </>}Email: <a className="text-primary hover:underline" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>
             </section>
 
             <div className="bg-bg-beige rounded-xl p-4 mt-8">

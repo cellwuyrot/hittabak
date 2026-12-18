@@ -1,3 +1,4 @@
+import TelegramContact from "@/components/TelegramContact";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Link from "next/link";
@@ -76,15 +77,11 @@ export default function SupportPage() {
 
           <div className="mt-10 bg-bg-blue rounded-xl p-6 text-center">
             <h2 className="text-lg font-bold text-text-dark mb-2">Нужна срочная помощь?</h2>
-            <p className="text-sm text-text-gray mb-4">Напишите нам в Telegram и получите ответ в течение нескольких минут</p>
-            <a
-              href="https://t.me/tophit_new"
-              target="_blank"
-              rel="nofollow noopener noreferrer"
-              className="inline-flex items-center gap-2 bg-accent hover:bg-accent-dark text-white font-bold px-6 py-3 rounded-xl transition-colors"
-            >
-              Написать в Telegram
-            </a>
+            <p className="text-sm text-text-gray mb-4">Свяжитесь с менеджером или оставьте обращение через форму обратной связи.</p>
+            <div className="flex flex-wrap justify-center gap-4">
+              <Link href="/contacts#feedback" className="text-primary hover:underline">Открыть форму обратной связи</Link>
+              <TelegramContact />
+            </div>
           </div>
         </div>
       </main>

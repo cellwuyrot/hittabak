@@ -1,3 +1,4 @@
+import TelegramContact from "@/components/TelegramContact";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Link from "next/link";
@@ -100,29 +101,8 @@ export default function AboutPage() {
 
             <section className="bg-white rounded-xl border border-border p-6">
               <h2 className="text-xl font-bold text-text-dark mb-3">Как мы работаем</h2>
-              <p className="text-text-gray leading-relaxed mb-4">
-                Простой и удобный процесс заказа — от оформления до получения посылки.
-              </p>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/delivery-process.jpg" alt="Оформление заказа → Согласование доставки → Отправка трек-номера → Получение посылки" className="w-full h-auto rounded-lg" />
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4 text-center text-sm">
-                <div>
-                  <span className="block font-bold text-text-dark">1. Заявка</span>
-                  <span className="text-xs text-text-gray">Оформите заказ на сайте</span>
-                </div>
-                <div>
-                  <span className="block font-bold text-text-dark">2. Согласование</span>
-                  <span className="text-xs text-text-gray">Менеджер свяжется с вами</span>
-                </div>
-                <div>
-                  <span className="block font-bold text-text-dark">3. Трек-номер</span>
-                  <span className="text-xs text-text-gray">Отправим номер для отслеживания</span>
-                </div>
-                <div>
-                  <span className="block font-bold text-text-dark">4. Получение</span>
-                  <span className="text-xs text-text-gray">Заберите посылку</span>
-                </div>
-              </div>
+              <p className="text-text-gray mb-4">Мы принимаем обращения онлайн, отвечаем на вопросы и учитываем пожелания клиентов при изучении спроса.</p>
+              <Link href="/stores" className="text-primary hover:underline">Подробнее о том, как мы работаем</Link>
             </section>
 
             <section className="bg-white rounded-xl border border-border p-6">
@@ -149,9 +129,7 @@ export default function AboutPage() {
                 <Link href="/contacts" className="inline-block bg-accent hover:bg-accent-dark text-white font-bold px-6 py-3 rounded-lg transition-colors text-sm">
                   Контакты
                 </Link>
-                <a href="https://t.me/tophit_new" target="_blank" rel="nofollow noopener noreferrer" className="inline-block bg-[#229ED9] hover:bg-[#1a8bc2] text-white font-bold px-6 py-3 rounded-lg transition-colors text-sm">
-                  Telegram
-                </a>
+                <TelegramContact />
               </div>
             </div>
           </div>

@@ -93,7 +93,7 @@ export default function CheckoutPage() {
       errors.phone = "Телефон должен содержать 11 цифр";
     }
 
-    if (form.deliveryMethod !== "pickup" && form.address.trim().length < 10) {
+    if (form.address.trim().length < 10) {
       errors.address = "Укажите полный адрес доставки";
     }
 
@@ -101,7 +101,7 @@ export default function CheckoutPage() {
       errors.preferredContact = "Выберите способ связи";
     }
 
-    if (!["cdek", "russian_post", "pickup"].includes(form.deliveryMethod)) {
+    if (!["cdek", "russian_post"].includes(form.deliveryMethod)) {
       errors.deliveryMethod = "Выберите способ доставки";
     }
 
@@ -187,9 +187,7 @@ export default function CheckoutPage() {
           comment: form.comment.trim(),
           preferredContact: form.preferredContact,
           deliveryMethod: form.deliveryMethod,
-          address: form.deliveryMethod === "pickup"
-            ? "Москва, ул. Складочная, 1, стр. 18"
-            : form.address.trim(),
+          address: form.address.trim(),
           total,
           checkoutProof: settings.disableCheckoutEmailVerification ? undefined : checkoutProof,
         }),
@@ -404,15 +402,14 @@ export default function CheckoutPage() {
                     {/* Delivery */}
                     <fieldset className="pt-2">
                       <legend className="text-sm text-text-gray mb-2">Способ доставки *</legend>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {[
                           { value: "cdek", label: "СДЭК" },
                           { value: "russian_post", label: "Почта России" },
-                          { value: "pickup", label: "Самовывоз" },
                         ].map((option) => (
                           <label key={option.value} className={`cursor-pointer rounded-lg border px-3 py-2.5 text-center text-sm font-medium transition-colors ${
                             form.deliveryMethod === option.value
-                              ? option.value === "pickup" ? "border-green-600 bg-green-600 text-white" : "border-primary bg-primary text-white"
+                              ? "border-primary bg-primary text-white"
                               : "border-border bg-bg-light text-text-gray"
                           }`}>
                             <input
@@ -432,29 +429,21 @@ export default function CheckoutPage() {
                       </div>
                       {fieldErrors.deliveryMethod && <p className="text-danger text-xs mt-1">{fieldErrors.deliveryMethod}</p>}
                     </fieldset>
-                    {form.deliveryMethod === "pickup" && (
-                      <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-700">
-                        <p className="font-medium">Москва, ул. Складочная, 1, стр. 18</p>
-                        <p>Пн–Пт с 11:00 до 16:00, выходной — Сб и Вск</p>
-                      </div>
-                    )}
-                    {form.deliveryMethod !== "pickup" && (
-                      <div>
-                        <label className="text-sm text-text-gray mb-1 block">
-                          {form.deliveryMethod === "cdek" ? "Адрес или пункт выдачи СДЭК *" : "Почтовый адрес и индекс *"}
-                        </label>
-                        <textarea
-                          value={form.address}
-                          onChange={(e) => { setForm({ ...form, address: e.target.value }); setFieldErrors((p) => ({ ...p, address: "" })); }}
-                          placeholder={form.deliveryMethod === "cdek"
-                            ? "Город, адрес пункта СДЭК или адрес доставки"
-                            : "Индекс, город, улица, дом, квартира"}
-                          className={`w-full border rounded-lg px-4 py-2.5 focus:outline-none focus:border-primary ${fieldErrors.address ? "border-danger" : "border-border"}`}
-                          rows={2}
-                        />
-                        {fieldErrors.address && <p className="text-danger text-xs mt-1">{fieldErrors.address}</p>}
-                      </div>
-                    )}
+                    <div>
+                      <label className="text-sm text-text-gray mb-1 block">
+                        {form.deliveryMethod === "cdek" ? "Адрес или пункт выдачи СДЭК *" : "Почтовый адрес и индекс *"}
+                      </label>
+                      <textarea
+                        value={form.address}
+                        onChange={(e) => { setForm({ ...form, address: e.target.value }); setFieldErrors((p) => ({ ...p, address: "" })); }}
+                        placeholder={form.deliveryMethod === "cdek"
+                          ? "Город, адрес пункта СДЭК или адрес доставки"
+                          : "Индекс, город, улица, дом, квартира"}
+                        className={`w-full border rounded-lg px-4 py-2.5 focus:outline-none focus:border-primary ${fieldErrors.address ? "border-danger" : "border-border"}`}
+                        rows={2}
+                      />
+                      {fieldErrors.address && <p className="text-danger text-xs mt-1">{fieldErrors.address}</p>}
+                    </div>
                     <div>
                       <label className="text-sm text-text-gray mb-1 block">Комментарий</label>
                       <textarea

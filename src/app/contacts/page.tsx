@@ -1,3 +1,5 @@
+import NewsletterForm from "@/components/NewsletterForm";
+import TelegramContact from "@/components/TelegramContact";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import type { Metadata } from "next";
@@ -21,7 +23,7 @@ export const metadata: Metadata = {
 
 export default async function ContactsPage() {
   const seller = await getSellerProfile();
-  const supportEmail = seller.sellerSupportEmail || seller.sellerEmail || "info@hittabak.ru";
+  const supportEmail = "hittabak@hittabak.ru";
   const workingHours = seller.sellerWorkingHours || "Приём заявок на сайте — круглосуточно. Связь менеджера: понедельник–пятница, 10:00–19:00 (МСК), кроме официальных праздничных дней.";
   return (
     <>
@@ -37,22 +39,22 @@ export default async function ContactsPage() {
                 <div className="bg-white rounded-xl border border-border p-5"><h3 className="text-sm font-bold text-text-dark mb-2">Время работы менеджера</h3><p className="text-sm text-text-gray">{workingHours}</p></div>
 
                 <div className="bg-white rounded-xl border border-border p-5">
-                  <h3 className="text-sm font-bold text-text-dark mb-2">Мессенджеры</h3>
-                  <div className="flex gap-3">
-                    <a href="https://t.me/tophit_new" target="_blank" rel="nofollow noopener noreferrer"
-                      className="px-4 py-2 bg-[#229ED9]/10 text-[#229ED9] rounded-lg text-sm font-medium hover:bg-[#229ED9]/20 transition-colors">
-                      Telegram
-                    </a>
-                  </div>
+                  <h3 className="text-sm font-bold text-text-dark mb-2">Адрес для корреспонденции</h3>
+                  <p className="text-sm">Складочная улица, 1с18. Заказы по этому адресу не принимаются и не выдаются.</p>
                 </div>
+                <TelegramContact />
               </div>
             </div>
 
             <div>
-              <h2 className="text-lg font-bold text-text-dark mb-4">Форма обратной связи</h2>
+              <h2 id="feedback" className="scroll-mt-24 text-lg font-bold text-text-dark mb-4">Форма обратной связи</h2>
               <ContactForm />
             </div>
           </div>
+          <section id="newsletter" className="scroll-mt-24 mt-10 max-w-md rounded-xl border border-border bg-white p-5">
+            <h2 className="text-lg font-bold mb-4">Новости hittabak</h2>
+            <NewsletterForm />
+          </section>
         </div>
       </main>
       <Footer />

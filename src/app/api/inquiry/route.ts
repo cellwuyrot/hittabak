@@ -7,7 +7,7 @@ import { clientIp, takeRateLimit } from "@/lib/rateLimit";
 
 const MAX_BODY_BYTES = 32 * 1024;
 const CONTACT_METHODS = ["phone", "telegram", "whatsapp", "email"] as const;
-const DELIVERY_METHODS = ["cdek", "russian_post", "pickup"] as const;
+const DELIVERY_METHODS = ["cdek", "russian_post"] as const;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NAME_RE = /^[a-zA-Zа-яА-ЯёЁ\s-]+$/;
 const proofHash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   if (!(DELIVERY_METHODS as readonly unknown[]).includes(deliveryMethod)) {
     return NextResponse.json({ error: "Выберите способ доставки" }, { status: 400 });
   }
-  if (deliveryMethod !== "pickup" && address.length < 10) {
+  if (address.length < 10) {
     return NextResponse.json({ error: "Укажите полный адрес доставки" }, { status: 400 });
   }
   if (address.length > 500 || comment.length > 2000) {

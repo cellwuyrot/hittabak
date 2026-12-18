@@ -1,61 +1,41 @@
+import type { Metadata } from "next";
+import Link from "next/link";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { prisma } from "@/lib/prisma";
-import type { Metadata } from "next";
+
+const title = "Как мы работаем — hittabak";
+const description = "Как hittabak принимает обращения, изучает спрос и поддерживает связь с клиентами.";
 
 export const metadata: Metadata = {
-  title: "Где купить — hittabak",
-  description: "Найдите ближайший магазин hittabak на карте. Адреса точек продаж по всей России.",
+  title,
+  description,
   alternates: { canonical: "https://hittabak.ru/stores" },
-  openGraph: {
-    title: "Где купить — hittabak",
-    description: "Найдите ближайший магазин hittabak на карте.",
-    locale: "ru_RU",
-    type: "website",
-    url: "https://hittabak.ru/stores",
-  },
+  openGraph: { title, description, locale: "ru_RU", type: "website", url: "https://hittabak.ru/stores" },
 };
 
-export const revalidate = 60;
-
-export default async function StoresPage() {
-  const stores = await prisma.store.findMany({
-    where: { active: true },
-    orderBy: { city: "asc" },
-  });
-
-  const cities = [...new Set(stores.map((s) => s.city))];
-
+export default function StoresPage() {
   return (
     <>
       <Header />
       <main className="flex-1 pb-16 lg:pb-0">
-        <div className="max-w-7xl mx-auto px-4 py-8">
-          <h1 className="font-heading text-3xl sm:text-4xl font-extrabold text-text-dark mb-8">Где купить</h1>
+        <div className="max-w-4xl mx-auto px-4 py-10 sm:py-14">
+          <h1 className="font-heading text-3xl sm:text-4xl font-extrabold text-text-dark mb-4">Как мы работаем</h1>
+          <p className="text-text-gray mb-8">Мы работаем дистанционно и принимаем обращения через сайт. Напишите нам, если у вас есть вопрос, отзыв или пожелание.</p>
 
-          <div className="grid grid-cols-1 gap-8">
-            {/* Store list */}
-            <div className="space-y-6 max-h-[600px] overflow-y-auto">
-              {cities.length > 0 ? cities.map((city) => (
-                <div key={city}>
-                  <h2 className="text-lg font-bold text-text-dark mb-3">{city}</h2>
-                  <div className="space-y-3">
-                    {stores.filter((s) => s.city === city).map((store) => (
-                      <div key={store.id} className="bg-white rounded-xl border border-border p-4">
-                        <h3 className="text-sm font-semibold text-text-dark">{store.name}</h3>
-                        <p className="text-xs text-text-gray mt-1">{store.address}</p>
-                        {store.phone && <p className="text-xs text-text-gray mt-1">{store.phone}</p>}
-                        {store.hours && <p className="text-xs text-text-light mt-1">{store.hours}</p>}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )) : (
-                <div className="text-center py-10">
-                  <p className="text-text-gray">Данные о точках продаж не опубликованы.</p>
-                </div>
-              )}
-            </div>
+          <div className="grid gap-4 sm:grid-cols-2 mb-8">
+            <section className="rounded-xl border border-border bg-white p-5">
+              <h2 className="font-bold mb-2">Обратная связь</h2>
+              <p className="text-sm text-text-gray">Расскажите, что вас интересует. Мы читаем обращения, отвечаем на вопросы и учитываем ваши пожелания, когда изучаем спрос.</p>
+            </section>
+            <section className="rounded-xl border border-border bg-white p-5">
+              <h2 className="font-bold mb-2">Склад и корреспонденция</h2>
+              <p className="text-sm text-text-gray">Склад используется для хранения. Складочная улица, 1с18 — адрес для корреспонденции. Заказы по этому адресу не принимаются и не выдаются.</p>
+            </section>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/contacts#feedback" className="inline-block rounded-xl bg-accent px-5 py-3 font-bold text-white hover:bg-accent-dark">Написать нам</Link>
+            <Link href="/contacts#newsletter" className="text-primary hover:underline">Подписаться на новости</Link>
           </div>
         </div>
       </main>
