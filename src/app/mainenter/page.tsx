@@ -1,5 +1,8 @@
 "use client";
 
+import ClientContactsPanel from "./ClientContactsPanel";
+import MailInbox from "./MailInbox";
+
 import { useState, useEffect, useCallback, useRef, startTransition } from "react";
 import Link from "next/link";
 import { orderMailDraft, type MailDraft } from "@/lib/orderMailDraft";
@@ -14,6 +17,7 @@ type TabType =
   | "inquiries"
   | "callbacks"
   | "clients"
+  | "clientContacts"
   | "constructor"
   | "admins"
   | "seller"
@@ -962,7 +966,7 @@ export default function AdminPage() {
   const categoryParentOptions = sortedCategories.filter((category) => categoryDepth(category) < 3 && !invalidParentIds.has(category.id));
   const tabLabels: Record<TabType, string> = {
     analytics: "Статистика", categories: "Категории", products: "Товары", reviews: "Отзывы", news: "Новости",
-    inquiries: "Заявки", callbacks: "Заявки на звонок", clients: "Клиенты", constructor: "Конструктор",
+    inquiries: "Заявки", callbacks: "Заявки на звонок", clients: "Клиенты", clientContacts: "Список клиентов", constructor: "Конструктор",
     admins: "Администраторы", seller: "Данные продавца", mail: "Почта", settings: "Настройки",
   };
 
@@ -1715,6 +1719,7 @@ export default function AdminPage() {
 
         {/* Clients */}
         {activeTab === "clients" && <ClientsPanel token={token} />}
+        {activeTab === "clientContacts" && <ClientContactsPanel token={token} />}
 
         {/* Constructor */}
         {activeTab === "constructor" && <ConstructorPanel token={token} />}
@@ -1723,7 +1728,7 @@ export default function AdminPage() {
         {activeTab === "admins" && <AdminsPanel token={token} />}
 
         {/* Mail settings */}
-        {activeTab === "mail" && <MailPanel token={token} />}
+        {activeTab === "mail" && <MailSection token={token} />}
 
         {/* Seller profile */}
         {activeTab === "seller" && (
@@ -1897,6 +1902,23 @@ const MAIL_FONT_OPTIONS = [
   { value: "'Trebuchet MS', Helvetica, sans-serif", label: "Trebuchet MS" },
   { value: "'Courier New', Courier, monospace", label: "Courier New" },
 ];
+
+function MailSection({ token }: { token: string }) {
+  const [section, setSection] = useState<"outbox" | "inbox">("outbox");
+  return (
+    <div className="space-y-4">
+      <nav aria-label="Разделы почты" className="flex flex-wrap gap-2">
+        {([["outbox", "Отправка и настройки"], ["inbox", "Входящие"]] as const).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}
+            className={`rounded-lg border border-border px-3 py-2 text-sm ${section === id ? "bg-primary text-white" : "bg-bg-white text-text-dark"}`}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {section === "inbox" ? <MailInbox token={token} /> : <MailPanel token={token} />}
+    </div>
+  );
+}
 
 function MailPanel({ token, draft, onClose }: { token: string; draft?: MailDraft; onClose?: () => void }) {
   const [settings, setSettings] = useState<MailPanelSettings>(EMPTY_MAIL_SETTINGS);
