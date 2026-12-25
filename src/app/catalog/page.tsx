@@ -251,7 +251,7 @@ export default async function CatalogPage({ searchParams }: PageProps) {
           <Breadcrumbs items={[{ label: "Каталог" }]} />
 
           <h1 className="text-xl sm:text-2xl font-bold text-text-dark mb-1 sm:mb-2">Каталог товаров hittabak</h1>
-          <p className="text-text-gray text-sm mb-4 sm:mb-6">Покупайте поштучно или упаковками со скидкой 10% — доставка и самовывоз</p>
+          <p className="text-text-gray text-sm mb-4 sm:mb-6">Покупайте поштучно или упаковками со скидкой 10% — доставка</p>
 
           <CatalogContent searchParams={resolvedParams} />
         </div>

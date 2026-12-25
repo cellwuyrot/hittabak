@@ -75,14 +75,10 @@ export default function RootLayout({
               contactPoint: {
                 "@type": "ContactPoint",
                 contactType: "customer service",
-                email: "info@hittabak.ru",
-                url: "https://t.me/tophit_new",
+                email: "hittabak@hittabak.ru",
                 areaServed: "RU",
                 availableLanguage: "Russian",
               },
-              sameAs: [
-                "https://t.me/tophit_new",
-              ],
             }),
           }}
         />

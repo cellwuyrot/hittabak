@@ -1,5 +1,6 @@
 "use client";
 
+import NewsletterSettings from "@/components/NewsletterSettings";
 import ClientContactsPanel from "./ClientContactsPanel";
 import MailInbox from "./MailInbox";
 
@@ -176,6 +177,7 @@ interface AnalyticsData {
 interface SiteSettings {
   disableUserEmailVerification: boolean;
   disableCheckoutEmailVerification: boolean;
+  managerTelegram: string;
 }
 
 interface SellerProfile {
@@ -240,7 +242,7 @@ export default function AdminPage() {
   const [uploadingImage, setUploadingImage] = useState<string | null>(null);
   const [adminSettings, setAdminSettings] = useState({ newUsername: "", currentPassword: "", newPassword: "" });
   const [adminSettingsMsg, setAdminSettingsMsg] = useState("");
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>({ disableUserEmailVerification: false, disableCheckoutEmailVerification: false });
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>({ disableUserEmailVerification: false, disableCheckoutEmailVerification: false, managerTelegram: "" });
   const [siteSettingsMsg, setSiteSettingsMsg] = useState("");
   const [sellerProfile, setSellerProfile] = useState<SellerProfile>(EMPTY_SELLER_PROFILE);
   const [sellerSettingsMsg, setSellerSettingsMsg] = useState("");
@@ -288,6 +290,7 @@ export default function AdminPage() {
       setSiteSettings({
         disableUserEmailVerification: Boolean(data.disableUserEmailVerification),
         disableCheckoutEmailVerification: Boolean(data.disableCheckoutEmailVerification),
+        managerTelegram: data.managerTelegram ?? "",
       });
     }
     if (sellerRes.ok) {
@@ -543,6 +546,18 @@ export default function AdminPage() {
     }
   };
 
+  const retryContactNotifications = async () => {
+    setSiteSettingsMsg("Отправляем сохранённые обращения…");
+    try {
+      const response = await fetch("/api/admin/contact-notifications", { method: "POST", headers: hdrs() });
+      if (!response.ok) throw new Error();
+      const { sent, remaining } = await response.json();
+      setSiteSettingsMsg(`Писем отправлено: ${sent}. В очереди: ${remaining}.`);
+    } catch {
+      setSiteSettingsMsg("Ошибка повторной отправки обращений");
+    }
+  };
+
   const updateSiteSettings = async () => {
     setSiteSettingsMsg("");
     const res = await fetch("/api/admin/settings", {
@@ -556,6 +571,7 @@ export default function AdminPage() {
         setSiteSettings({
           disableUserEmailVerification: Boolean(data.settings.disableUserEmailVerification),
           disableCheckoutEmailVerification: Boolean(data.settings.disableCheckoutEmailVerification),
+          managerTelegram: data.settings.managerTelegram ?? "",
         });
       }
       setSiteSettingsMsg("Настройки сохранены");
@@ -1820,6 +1836,8 @@ export default function AdminPage() {
               </div>
             </div>
 
+            <NewsletterSettings headers={hdrs()} />
+
             <div className="bg-bg-white rounded-xl border border-border p-5">
               <h2 className="font-bold text-text-dark mb-4">Настройки оформления и авторизации</h2>
               {siteSettingsMsg && (
@@ -1852,9 +1870,21 @@ export default function AdminPage() {
                   </div>
                 </label>
 
+                <label className="block">
+                  <span className="block font-medium text-text-dark mb-2">Telegram менеджера</span>
+                  <input type="text" value={siteSettings.managerTelegram} maxLength={70} placeholder="@username или https://t.me/username"
+                    onChange={(e) => setSiteSettings((prev) => ({ ...prev, managerTelegram: e.target.value }))}
+                    className="w-full border border-border rounded-lg px-3 py-2" />
+                </label>
+
                 <button onClick={updateSiteSettings} className="bg-primary hover:bg-primary-dark text-white px-6 py-2.5 rounded-lg transition-colors font-medium">
                   Сохранить настройки
                 </button>
+                <div>
+                  <button type="button" onClick={retryContactNotifications} className="text-primary hover:underline">
+                    Повторить отправку писем из формы обратной связи
+                  </button>
+                </div>
               </div>
             </div>
           </div>
