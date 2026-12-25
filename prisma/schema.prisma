@@ -198,6 +198,14 @@ model Order {
   updatedAt    DateTime    @updatedAt
 }
 
+model ClientContact {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
+
 model OrderItem {
   id        String  @id @default(uuid())
   orderId   String
