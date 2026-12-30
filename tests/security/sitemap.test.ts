@@ -5,6 +5,7 @@ import {
   deduplicateSitemapEntries,
 } from "../../src/lib/sitemapUrls";
 import type { CategoryNode } from "../../src/lib/catalogCategories";
+import { slugify } from "../../src/lib/slugify";
 
 const categories: CategoryNode[] = [
   { id: "devices", name: "Устройства", slug: "devices", icon: "", order: 0, parentId: null },
@@ -13,13 +14,35 @@ const categories: CategoryNode[] = [
 ];
 
 test("category sitemap paths include every ancestor", () => {
-  const entries = buildCategorySitemapEntries("https://hittabak.ru/", categories);
+  const entries = buildCategorySitemapEntries("https://hittabak.ru/", categories, new Set());
 
   assert.deepEqual(entries.map((entry) => entry.url), [
     "https://hittabak.ru/catalog/devices",
     "https://hittabak.ru/catalog/devices/glo",
     "https://hittabak.ru/catalog/devices/glo/hyper",
   ]);
+});
+
+test("sitemap omits only legacy categories that actually redirect", () => {
+  const legacyCategories: CategoryNode[] = [
+    { id: "legacy", name: "Старые устройства", slug: "sistemy-nagrevaniya-tabaka", icon: "", order: 0, parentId: null },
+    { id: "child", name: "Подкатегория", slug: "child", icon: "", order: 0, parentId: "legacy" },
+    { id: "target", name: "Glo Prime", slug: "glo-prime", icon: "", order: 0, parentId: "glo" },
+  ];
+  const baseUrl = "https://hittabak.ru";
+  const legacyUrl = `${baseUrl}/catalog/sistemy-nagrevaniya-tabaka`;
+  const allCategories = [...categories, ...legacyCategories];
+  const urls = (nodes: CategoryNode[], productCategoryIds: string[]) =>
+    buildCategorySitemapEntries(baseUrl, nodes, new Set(productCategoryIds)).map((entry) => entry.url);
+
+  assert.ok(!urls(allCategories, []).includes(legacyUrl));
+  assert.ok(urls(allCategories, ["child"]).includes(legacyUrl));
+  assert.ok(urls(allCategories.filter((category) => category.id !== "target"), []).includes(legacyUrl));
+});
+
+test("generated slugs omit soft and hard signs", () => {
+  assert.equal(slugify("Жемчужная ночь"), "zhemchuzhnaya-noch");
+  assert.equal(slugify("Объём"), "obyom");
 });
 
 test("sitemap entries are unique by canonical URL", () => {

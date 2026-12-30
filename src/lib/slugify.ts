@@ -85,7 +85,7 @@ export function slugify(text: string): string {
   return lower
     .replace(/[а-яё]+/g, (word) => {
       if (wordDict[word]) return wordDict[word];
-      return word.replace(/[а-яё]/g, (ch) => translitMap[ch] || ch);
+      return word.replace(/[а-яё]/g, (ch) => translitMap[ch] ?? ch);
     })
     .replace(/[^a-z0-9а-яё]+/g, "-")
     .replace(/^-|-$/g, "");

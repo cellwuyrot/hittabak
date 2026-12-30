@@ -1,19 +1,23 @@
 import type { MetadataRoute } from "next";
-import { getCategoryHref, type CategoryNode } from "./catalogCategories";
+import { getCategoryHref, getDescendantIds, getLegacyCategoryTarget, type CategoryNode } from "./catalogCategories";
 
 type SitemapEntry = MetadataRoute.Sitemap[number];
 
 export function buildCategorySitemapEntries(
   baseUrl: string,
   categories: CategoryNode[],
+  categoryIdsWithProducts: ReadonlySet<string>,
 ): MetadataRoute.Sitemap {
   const origin = new URL(baseUrl).origin;
 
-  return categories.map((category) => ({
-    url: `${origin}${getCategoryHref(category.id, categories)}`,
-    changeFrequency: "daily",
-    priority: 0.8,
-  }));
+  return categories
+    .filter((category) => !getLegacyCategoryTarget(category, categories) ||
+      getDescendantIds(category.id, categories).some((id) => categoryIdsWithProducts.has(id)))
+    .map((category) => ({
+      url: `${origin}${getCategoryHref(category.id, categories)}`,
+      changeFrequency: "daily",
+      priority: 0.8,
+    }));
 }
 
 export function deduplicateSitemapEntries(

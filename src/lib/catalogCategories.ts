@@ -107,6 +107,11 @@ export const LEGACY_CATEGORY_TARGETS: Record<string, string> = {
   "stiki-dlya-nagreva-tabaka": "sentic",
 };
 
+export function getLegacyCategoryTarget(category: CategoryNode, categories: CategoryNode[]) {
+  const targetSlug = LEGACY_CATEGORY_TARGETS[category.slug];
+  return targetSlug ? categories.find((candidate) => candidate.slug === targetSlug) : undefined;
+}
+
 export function productCategoryError(path: CategoryNode[], categories: CategoryNode[]): string | null {
   if (!path.length) return "Категория не найдена";
   if (Object.prototype.hasOwnProperty.call(LEGACY_CATEGORY_TARGETS, path[0].slug)) {
