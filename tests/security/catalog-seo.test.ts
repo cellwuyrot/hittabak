@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   findUniqueCategoryBySlug,
+  getCatalogMetadata,
+  getCatalogPageNumber,
   getLegacyCategoryRedirectPath,
   getCatalogSeoPolicy,
 } from "../../src/lib/catalogSeo";
@@ -69,12 +71,28 @@ test("tracking parameters do not change pagination canonical", () => {
 });
 
 test("invalid page values are noindex and have no canonical", () => {
-  for (const page of ["0", "-1", "abc", "1.5"]) {
+  for (const page of ["", "0", "-1", "abc", "1.5", "2x", "2e1", "9007199254740992"]) {
     assert.deepEqual(getCatalogSeoPolicy("/catalog/sticks", { page }), {
       canonicalPath: null,
       noindex: true,
     });
   }
+});
+
+test("catalog metadata uses the same page number as the product grid", () => {
+  const metadata = { title: "Каталог", openGraph: { description: "Описание" } };
+  const page = getCatalogMetadata(metadata, "/catalog", { page: "4" });
+  assert.equal(getCatalogPageNumber("4"), 4);
+  assert.equal(page.title, "Каталог — страница 4");
+  assert.deepEqual(page.alternates, { canonical: "/catalog?page=4" });
+  assert.deepEqual(page.openGraph, {
+    title: "Каталог — страница 4", url: "/catalog?page=4", description: "Описание",
+  });
+
+  const filtered = getCatalogMetadata(metadata, "/catalog", { search: "запрос", page: "2" });
+  assert.equal(filtered.alternates, null);
+  assert.deepEqual(filtered.robots, { index: false, follow: true });
+  assert.equal(filtered.title, "Каталог");
 });
 
 test("legacy category fallback resolves only a unique final slug", () => {

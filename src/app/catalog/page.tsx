@@ -10,27 +10,31 @@ import type { Metadata } from "next";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import { LEGACY_CATEGORY_TARGETS } from "@/lib/catalogCategories";
 import { buildCategoryTreeWithCounts, type CategoryTreeNode, type CategoryTreeRow } from "@/lib/categoryTree";
+import { getCatalogMetadata, getCatalogPageNumber } from "@/lib/catalogSeo";
+import { notFound } from "next/navigation";
 
 
 export const revalidate = 60;
 
-export const metadata: Metadata = {
+const catalogMetadata: Metadata & { title: string } = {
   title: "Каталог товаров — hittabak | Устройства и стики по выгодным ценам",
   description: "Каталог hittabak — устройства нагревания табака и стики. Широкий ассортимент IQOS, lil SOLID, MOK, Glo, TEO. Доставка по Москве и МО.",
   keywords: "каталог hittabak, устройства нагревания табака, стики, IQOS, Glo, lil SOLID, MOK, TEO, купить стики, купить нагреватель",
-  alternates: { canonical: "https://hittabak.ru/catalog" },
   openGraph: {
     title: "Каталог товаров — hittabak | Устройства и стики",
     description: "Устройства нагревания табака и стики — широкий ассортимент IQOS, lil SOLID, MOK, Glo, TEO",
     locale: "ru_RU",
     type: "website",
-    url: "https://hittabak.ru/catalog",
     images: [{ url: "https://hittabak.ru/opengraph-image" }],
   },
 };
 
 interface PageProps {
   searchParams: Promise<Record<string, string | undefined>>;
+}
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  return getCatalogMetadata(catalogMetadata, "/catalog", await searchParams);
 }
 
 async function CatalogContent({ searchParams }: { searchParams: Record<string, string | undefined> }) {
@@ -72,11 +76,15 @@ async function CatalogContent({ searchParams }: { searchParams: Record<string, s
     default: orderBy = { createdAt: "desc" };
   }
 
-  const page = Math.max(1, parseInt(searchParams.page || "1", 10) || 1);
+  const page = getCatalogPageNumber(searchParams.page);
+  if (page === null) notFound();
+
+  const countQuery = prisma.product.count({ where });
+  if (page > 1 && page > Math.ceil(await countQuery / PER_PAGE)) notFound();
   const skip = (page - 1) * PER_PAGE;
 
   const [totalCount, rawProducts, allProducts, categoryRows, categoryProductCounts] = await Promise.all([
-    prisma.product.count({ where }),
+    countQuery,
     prisma.product.findMany({ where, orderBy, include: { category: true }, take: PER_PAGE, skip }),
     prisma.product.findMany({ select: { brand: true, productType: true, color: true, price: true } }),
     prisma.category.findMany({

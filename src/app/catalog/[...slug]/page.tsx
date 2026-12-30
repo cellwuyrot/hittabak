@@ -12,7 +12,7 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import { getCategoryHref, getDescendantIds, getLegacyCategoryTarget, getNoColorCategoryParent, loadAllCategories } from "@/lib/catalogCategories";
 
 
-import { findUniqueCategoryBySlug } from "@/lib/catalogSeo";
+import { findUniqueCategoryBySlug, getCatalogMetadata, getCatalogPageNumber } from "@/lib/catalogSeo";
 import MobileFilterDrawer from "@/components/MobileFilterDrawer";
 import { serializeJsonLd } from "@/lib/serializeJsonLd";
 export const revalidate = 60;
@@ -39,8 +39,8 @@ async function resolveCategory(slugSegments: string[]) {
   return { category, categories, path, children };
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { slug } = await params;
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
   const resolved = await resolveCategory(slug);
   if (!resolved) return {};
   const { category, categories } = resolved;
@@ -49,12 +49,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const canonicalPath = getCategoryHref(category.id, categories);
   const title = fullCategory.metaTitle || `${category.name} — купить в hittabak`;
   const description = fullCategory.metaDescription || `Купить ${category.name} в магазине hittabak. Широкий ассортимент, выгодные цены, доставка по Москве и МО.`;
-  return {
+  return getCatalogMetadata({
     title,
     description,
-    openGraph: { title, description, locale: "ru_RU", type: "website", url: `https://hittabak.ru${canonicalPath}` },
-    alternates: { canonical: `https://hittabak.ru${canonicalPath}` },
-  };
+    openGraph: { title, description, locale: "ru_RU", type: "website" },
+  }, canonicalPath, query);
 }
 
 interface PageProps {
@@ -148,11 +147,15 @@ async function CategoryContent({
     default: orderBy = { createdAt: "desc" };
   }
 
-  const page = Math.max(1, parseInt(searchParams.page || "1", 10) || 1);
+  const page = getCatalogPageNumber(searchParams.page);
+  if (page === null) notFound();
+
+  const countQuery = prisma.product.count({ where });
+  if (page > 1 && page > Math.ceil(await countQuery / PER_PAGE)) notFound();
   const skip = (page - 1) * PER_PAGE;
 
   const [totalCount, rawProducts, catProducts] = await Promise.all([
-    prisma.product.count({ where }),
+    countQuery,
     prisma.product.findMany({ where, orderBy, include: { category: { include: { parent: true } } }, take: PER_PAGE, skip }),
     prisma.product.findMany({
       where: baseWhere,
