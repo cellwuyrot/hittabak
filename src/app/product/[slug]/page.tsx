@@ -3,7 +3,7 @@ import Footer from "@/components/Footer";
 import Link from "next/link";
 import Image from "next/image";
 import { prisma } from "@/lib/prisma";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import AddToCartButton, { AddPackButton } from "@/components/AddToCartButton";
 import CompareButton from "@/components/CompareButton";
 import ProductGallery from "@/components/ProductGallery";
@@ -36,7 +36,7 @@ function normalizeComparable(value: string): string {
 
 async function redirectIfOldSlug(slug: string): Promise<void> {
   const savedRedirect = await prisma.productSlugRedirect.findUnique({ where: { oldSlug: slug } });
-  if (savedRedirect?.newSlug) redirect(`/product/${savedRedirect.newSlug}`);
+  if (savedRedirect?.newSlug) permanentRedirect(`/product/${encodeURIComponent(savedRedirect.newSlug)}`);
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -54,7 +54,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const keywords = [product.tags, product.searchQueries, product.name, product.brand, product.category.name, "купить", "hittabak"]
     .filter(Boolean)
     .join(", ");
-  const canonical = `${SITE_URL}/product/${slug}`;
+  const canonical = `${SITE_URL}/product/${encodeURIComponent(slug)}`;
 
   return {
     title,

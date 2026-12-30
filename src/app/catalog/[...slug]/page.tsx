@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import Breadcrumbs from "@/components/Breadcrumbs";
-import { getCategoryHref, getDescendantIds, loadAllCategories, LEGACY_CATEGORY_TARGETS } from "@/lib/catalogCategories";
+import { getCategoryHref, getDescendantIds, getLegacyCategoryTarget, loadAllCategories } from "@/lib/catalogCategories";
 
 
 import { findUniqueCategoryBySlug } from "@/lib/catalogSeo";
@@ -81,11 +81,10 @@ async function CategoryContent({
   if (!fullCategory) notFound();
 
   const categoryPath = getCategoryHref(category.id, categories);
-  const targetSlug = LEGACY_CATEGORY_TARGETS[category.slug];
-  if (targetSlug) {
-    const target = categories.find((item) => item.slug === targetSlug);
+  const legacyTarget = getLegacyCategoryTarget(category, categories);
+  if (legacyTarget) {
     const count = await prisma.product.count({ where: { categoryId: { in: getDescendantIds(category.id, categories) } } });
-    if (target && count === 0) permanentRedirect(withQuery(getCategoryHref(target.id, categories), searchParams));
+    if (count === 0) permanentRedirect(withQuery(getCategoryHref(legacyTarget.id, categories), searchParams));
   }
 
   const sort = searchParams.sort || "popular";
