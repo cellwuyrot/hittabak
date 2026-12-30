@@ -16,6 +16,7 @@ import RecentlyViewed from "@/components/RecentlyViewed";
 import type { Metadata } from "next";
 import { getCategoryHref, getCategoryPathNodes, loadAllCategories } from "@/lib/catalogCategories";
 import { serializeJsonLd } from "@/lib/serializeJsonLd";
+import { DEFAULT_PRODUCT_TITLE_SUFFIX, getDistinctProductTitle } from "@/lib/productSeo";
 
 export const revalidate = 60;
 
@@ -48,7 +49,24 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const pageHeading = product.seoH1 || product.name;
-  const title = product.metaTitle || `${pageHeading} — купить в hittabak`;
+  const originalTitle = product.metaTitle || `${pageHeading}${DEFAULT_PRODUCT_TITLE_SUFFIX}`;
+  const fallbackHeading = originalTitle.endsWith(DEFAULT_PRODUCT_TITLE_SUFFIX)
+    ? originalTitle.slice(0, -DEFAULT_PRODUCT_TITLE_SUFFIX.length)
+    : null;
+  const otherProducts = await prisma.product.findMany({
+    where: {
+      id: { not: product.id },
+      OR: [
+        { metaTitle: originalTitle },
+        ...(fallbackHeading ? [
+          { metaTitle: "", seoH1: fallbackHeading },
+          { metaTitle: "", seoH1: "", name: fallbackHeading },
+        ] : []),
+      ],
+    },
+    select: { name: true, seoH1: true, color: true, country: true },
+  });
+  const title = getDistinctProductTitle(originalTitle, product, otherProducts);
   const description = product.metaDescription
     || (product.description ? product.description.slice(0, 160) : `${pageHeading} по цене ${product.price} ₽. ${product.brand ? `Бренд: ${product.brand}.` : ""} Купить в интернет-магазине hittabak с доставкой.`);
   const keywords = [product.tags, product.searchQueries, product.name, product.brand, product.category.name, "купить", "hittabak"]

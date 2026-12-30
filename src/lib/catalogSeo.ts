@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 export type CatalogSearchParams = Record<string, string | string[] | undefined>;
 
 export type CategorySlugRecord = { id: string; slug: string };
@@ -9,6 +11,13 @@ export type CatalogSeoPolicy = {
 
 function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+export function getCatalogPageNumber(value: CatalogSearchParams["page"]): number | null {
+  const rawPage = firstValue(value);
+  if (rawPage === undefined) return 1;
+  const page = Number(rawPage);
+  return /^\d+$/.test(rawPage) && Number.isSafeInteger(page) && page >= 1 ? page : null;
 }
 
 const TRACKING_PARAMETERS = new Set([
@@ -23,17 +32,16 @@ const TRACKING_PARAMETERS = new Set([
 
 /**
  * Pagination URLs represent distinct slices and therefore get self-canonical
- * URLs. Sorting/filter/search variants are utility views, not landing pages:
- * keep them crawlable for links, but exclude them from indexing.
+ * URLs. Filters and searches are excluded from indexing, and sorting uses the
+ * canonical URL of the unsorted category.
  */
 export function getCatalogSeoPolicy(
   canonicalPath: string,
   searchParams: CatalogSearchParams,
 ): CatalogSeoPolicy {
-  const pageValue = firstValue(searchParams.page);
-  const page = pageValue === undefined ? 1 : Number(pageValue);
+  const page = getCatalogPageNumber(searchParams.page);
 
-  if (!Number.isInteger(page) || page < 1) {
+  if (page === null) {
     return { canonicalPath: null, noindex: true };
   }
 
@@ -59,6 +67,23 @@ export function getCatalogSeoPolicy(
       ? `${canonicalPath}?page=${page}`
       : canonicalPath,
     noindex: false,
+  };
+}
+
+export function getCatalogMetadata(
+  metadata: Metadata & { title: string },
+  path: string,
+  searchParams: CatalogSearchParams,
+): Metadata {
+  const { canonicalPath, noindex } = getCatalogSeoPolicy(path, searchParams);
+  const page = getCatalogPageNumber(searchParams.page);
+  const title = canonicalPath?.includes("?page=") ? `${metadata.title} — страница ${page}` : metadata.title;
+  return {
+    ...metadata,
+    title,
+    alternates: canonicalPath ? { canonical: canonicalPath } : null,
+    robots: noindex ? { index: false, follow: true } : undefined,
+    openGraph: { ...metadata.openGraph, title, url: canonicalPath ?? path },
   };
 }
 

@@ -9,10 +9,10 @@ import { prisma } from "@/lib/prisma";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import Breadcrumbs from "@/components/Breadcrumbs";
-import { getCategoryHref, getDescendantIds, getLegacyCategoryTarget, loadAllCategories } from "@/lib/catalogCategories";
+import { getCategoryHref, getDescendantIds, getLegacyCategoryTarget, getNoColorCategoryParent, loadAllCategories } from "@/lib/catalogCategories";
 
 
-import { findUniqueCategoryBySlug } from "@/lib/catalogSeo";
+import { findUniqueCategoryBySlug, getCatalogMetadata, getCatalogPageNumber } from "@/lib/catalogSeo";
 import MobileFilterDrawer from "@/components/MobileFilterDrawer";
 import { serializeJsonLd } from "@/lib/serializeJsonLd";
 export const revalidate = 60;
@@ -39,8 +39,8 @@ async function resolveCategory(slugSegments: string[]) {
   return { category, categories, path, children };
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { slug } = await params;
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
   const resolved = await resolveCategory(slug);
   if (!resolved) return {};
   const { category, categories } = resolved;
@@ -49,12 +49,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const canonicalPath = getCategoryHref(category.id, categories);
   const title = fullCategory.metaTitle || `${category.name} — купить в hittabak`;
   const description = fullCategory.metaDescription || `Купить ${category.name} в магазине hittabak. Широкий ассортимент, выгодные цены, доставка по Москве и МО.`;
-  return {
+  return getCatalogMetadata({
     title,
     description,
-    openGraph: { title, description, locale: "ru_RU", type: "website", url: `https://hittabak.ru${canonicalPath}` },
-    alternates: { canonical: `https://hittabak.ru${canonicalPath}` },
-  };
+    openGraph: { title, description, locale: "ru_RU", type: "website" },
+  }, canonicalPath, query);
 }
 
 interface PageProps {
@@ -81,6 +80,17 @@ async function CategoryContent({
   if (!fullCategory) notFound();
 
   const categoryPath = getCategoryHref(category.id, categories);
+  const noColorParent = getNoColorCategoryParent(category, categories);
+  if (noColorParent) {
+    const parentHasOwnProducts = await prisma.product.findFirst({
+      where: { categoryId: noColorParent.id },
+      select: { id: true },
+    });
+    if (!parentHasOwnProducts) {
+      permanentRedirect(withQuery(getCategoryHref(noColorParent.id, categories), searchParams));
+    }
+  }
+
   const legacyTarget = getLegacyCategoryTarget(category, categories);
   if (legacyTarget) {
     const count = await prisma.product.count({ where: { categoryId: { in: getDescendantIds(category.id, categories) } } });
@@ -137,17 +147,25 @@ async function CategoryContent({
     default: orderBy = { createdAt: "desc" };
   }
 
-  const page = Math.max(1, parseInt(searchParams.page || "1", 10) || 1);
+  const page = getCatalogPageNumber(searchParams.page);
+  if (page === null) notFound();
+
+  const countQuery = prisma.product.count({ where });
+  if (page > 1 && page > Math.ceil(await countQuery / PER_PAGE)) notFound();
   const skip = (page - 1) * PER_PAGE;
 
   const [totalCount, rawProducts, catProducts] = await Promise.all([
-    prisma.product.count({ where }),
+    countQuery,
     prisma.product.findMany({ where, orderBy, include: { category: { include: { parent: true } } }, take: PER_PAGE, skip }),
     prisma.product.findMany({
       where: baseWhere,
-      select: { brand: true, productType: true, color: true, price: true },
+      select: { brand: true, productType: true, color: true, price: true, categoryId: true },
     }),
   ]);
+
+  const hasOwnProducts = catProducts.some((product) => product.categoryId === category.id);
+  const visibleChildren = hasOwnProducts ? children
+    : children.filter((child) => !getNoColorCategoryParent(child, categories));
 
   const products = sort === "name"
     ? [...rawProducts].sort((a, b) => a.name.localeCompare(b.name, "ru"))
@@ -207,9 +225,9 @@ async function CategoryContent({
         <div className="text-text-gray text-sm leading-relaxed mb-6 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeRichText(fullCategory.seoText) }} />
       )}
 
-      {children.length > 0 && (
+      {visibleChildren.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-6">
-          {children.map((sub) => (
+          {visibleChildren.map((sub) => (
             <Link key={sub.id} href={getCategoryHref(sub.id, categories)}
               className="px-4 py-2 bg-bg-white border border-border rounded-lg text-sm text-text-gray hover:text-primary hover:border-primary/30 transition-colors">
               {sub.name}

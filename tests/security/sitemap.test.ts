@@ -45,6 +45,18 @@ test("generated slugs omit soft and hard signs", () => {
   assert.equal(slugify("Объём"), "obyom");
 });
 
+test("sitemap consolidates the no-color child only when it has the same products as its parent", () => {
+  const child = { id: "plain", name: "Без цвета", slug: "bez-cveta-12", icon: "", order: 0, parentId: "hyper" };
+  const sibling = { ...child, id: "blue", name: "Синий", slug: "sinij" };
+  const childUrl = "https://hittabak.ru/catalog/devices/glo/hyper/bez-cveta-12";
+  const urls = (nodes: CategoryNode[], productCategoryIds: string[]) =>
+    buildCategorySitemapEntries("https://hittabak.ru", nodes, new Set(productCategoryIds)).map((entry) => entry.url);
+
+  assert.ok(!urls([...categories, child], [child.id]).includes(childUrl));
+  assert.ok(urls([...categories, child], [child.id, "hyper"]).includes(childUrl));
+  assert.ok(urls([...categories, child, sibling], [child.id, sibling.id]).includes(childUrl));
+});
+
 test("sitemap entries are unique by canonical URL", () => {
   const categoryEntry = {
     url: "https://hittabak.ru/catalog/devices",

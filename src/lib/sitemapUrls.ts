@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getCategoryHref, getDescendantIds, getLegacyCategoryTarget, type CategoryNode } from "./catalogCategories";
+import { getCategoryHref, getDescendantIds, getLegacyCategoryTarget, getNoColorCategoryParent, type CategoryNode } from "./catalogCategories";
 
 type SitemapEntry = MetadataRoute.Sitemap[number];
 
@@ -11,8 +11,12 @@ export function buildCategorySitemapEntries(
   const origin = new URL(baseUrl).origin;
 
   return categories
-    .filter((category) => !getLegacyCategoryTarget(category, categories) ||
-      getDescendantIds(category.id, categories).some((id) => categoryIdsWithProducts.has(id)))
+    .filter((category) => {
+      const parent = getNoColorCategoryParent(category, categories);
+      if (parent && !categoryIdsWithProducts.has(parent.id)) return false;
+      return !getLegacyCategoryTarget(category, categories) ||
+        getDescendantIds(category.id, categories).some((id) => categoryIdsWithProducts.has(id));
+    })
     .map((category) => ({
       url: `${origin}${getCategoryHref(category.id, categories)}`,
       changeFrequency: "daily",
