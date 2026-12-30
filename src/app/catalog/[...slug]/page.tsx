@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import Breadcrumbs from "@/components/Breadcrumbs";
-import { getCategoryHref, getDescendantIds, getLegacyCategoryTarget, loadAllCategories } from "@/lib/catalogCategories";
+import { getCategoryHref, getDescendantIds, getLegacyCategoryTarget, getNoColorCategoryParent, loadAllCategories } from "@/lib/catalogCategories";
 
 
 import { findUniqueCategoryBySlug } from "@/lib/catalogSeo";
@@ -81,6 +81,17 @@ async function CategoryContent({
   if (!fullCategory) notFound();
 
   const categoryPath = getCategoryHref(category.id, categories);
+  const noColorParent = getNoColorCategoryParent(category, categories);
+  if (noColorParent) {
+    const parentHasOwnProducts = await prisma.product.findFirst({
+      where: { categoryId: noColorParent.id },
+      select: { id: true },
+    });
+    if (!parentHasOwnProducts) {
+      permanentRedirect(withQuery(getCategoryHref(noColorParent.id, categories), searchParams));
+    }
+  }
+
   const legacyTarget = getLegacyCategoryTarget(category, categories);
   if (legacyTarget) {
     const count = await prisma.product.count({ where: { categoryId: { in: getDescendantIds(category.id, categories) } } });
@@ -145,9 +156,13 @@ async function CategoryContent({
     prisma.product.findMany({ where, orderBy, include: { category: { include: { parent: true } } }, take: PER_PAGE, skip }),
     prisma.product.findMany({
       where: baseWhere,
-      select: { brand: true, productType: true, color: true, price: true },
+      select: { brand: true, productType: true, color: true, price: true, categoryId: true },
     }),
   ]);
+
+  const hasOwnProducts = catProducts.some((product) => product.categoryId === category.id);
+  const visibleChildren = hasOwnProducts ? children
+    : children.filter((child) => !getNoColorCategoryParent(child, categories));
 
   const products = sort === "name"
     ? [...rawProducts].sort((a, b) => a.name.localeCompare(b.name, "ru"))
@@ -207,9 +222,9 @@ async function CategoryContent({
         <div className="text-text-gray text-sm leading-relaxed mb-6 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeRichText(fullCategory.seoText) }} />
       )}
 
-      {children.length > 0 && (
+      {visibleChildren.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-6">
-          {children.map((sub) => (
+          {visibleChildren.map((sub) => (
             <Link key={sub.id} href={getCategoryHref(sub.id, categories)}
               className="px-4 py-2 bg-bg-white border border-border rounded-lg text-sm text-text-gray hover:text-primary hover:border-primary/30 transition-colors">
               {sub.name}

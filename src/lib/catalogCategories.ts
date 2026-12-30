@@ -112,6 +112,15 @@ export function getLegacyCategoryTarget(category: CategoryNode, categories: Cate
   return targetSlug ? categories.find((candidate) => candidate.slug === targetSlug) : undefined;
 }
 
+export function getNoColorCategoryParent(category: CategoryNode, categories: CategoryNode[]) {
+  if (!category.parentId || normalized(category.name) !== "без цвета" ||
+      !/^bez-cveta(?:-\d+)?$/.test(category.slug)) return undefined;
+  if (categories.some((item) => item.parentId === category.parentId && item.id !== category.id)) {
+    return undefined;
+  }
+  return categories.find((item) => item.id === category.parentId);
+}
+
 export function productCategoryError(path: CategoryNode[], categories: CategoryNode[]): string | null {
   if (!path.length) return "Категория не найдена";
   if (Object.prototype.hasOwnProperty.call(LEGACY_CATEGORY_TARGETS, path[0].slug)) {
