@@ -35,13 +35,21 @@ function normalizeComparable(value: string): string {
   return value.toLocaleLowerCase("ru-RU").replaceAll("ё", "е").replace(/\s+/g, " ").trim();
 }
 
+function decodeRouteSlug(slug: string): string {
+  try {
+    return decodeURIComponent(slug);
+  } catch {
+    return slug;
+  }
+}
+
 async function redirectIfOldSlug(slug: string): Promise<void> {
   const savedRedirect = await prisma.productSlugRedirect.findUnique({ where: { oldSlug: slug } });
   if (savedRedirect?.newSlug) permanentRedirect(`/product/${encodeURIComponent(savedRedirect.newSlug)}`);
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { slug } = await params;
+  const slug = decodeRouteSlug((await params).slug);
   const product = await prisma.product.findFirst({ where: { slug }, include: { category: true } });
   if (!product) {
     await redirectIfOldSlug(slug);
@@ -91,7 +99,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function ProductPage({ params }: PageProps) {
-  const { slug } = await params;
+  const slug = decodeRouteSlug((await params).slug);
   const product = await prisma.product.findFirst({
     where: { slug },
     include: {
